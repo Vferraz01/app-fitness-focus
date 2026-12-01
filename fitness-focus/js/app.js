@@ -1132,13 +1132,15 @@ const GRP = Object.fromEntries(EX.map((e) => [e[0], e[1]]));
 
 // Níveis: nome, cor e pontos mínimos (m) para alcançar cada um.
 // Rampa de um só tom (do claro ao escuro): a ordem dos níveis se lê sem legenda e sem depender de matiz.
+// Os 5 níveis com treino têm passos iguais de claridade (OKLCH L de 0,89 a 0,37, matiz 165°),
+// com diferença de cor parecida entre vizinhos (ΔE ≈ 13), para cada degrau ser fácil de ver.
 const LV = [
   { n: 'Sem treino', c: '#d7dde5', m: 0, s: 'Nenhum' },
-  { n: 'Iniciante', c: '#9fdcc6', m: 1, s: 'Inic.' },
-  { n: 'Básico', c: '#5cc39f', m: 25 },
-  { n: 'Intermediário', c: '#2a9d78', m: 70, s: 'Interm.' },
-  { n: 'Avançado', c: '#127559', m: 160, s: 'Avanç.' },
-  { n: 'Elite', c: '#0a4536', m: 300 },
+  { n: 'Iniciante', c: '#a8ecce', m: 1, s: 'Inic.' },
+  { n: 'Básico', c: '#5bc99e', m: 25 },
+  { n: 'Intermediário', c: '#0ea175', m: 70, s: 'Interm.' },
+  { n: 'Avançado', c: '#007653', m: 160, s: 'Avanç.' },
+  { n: 'Elite', c: '#004d35', m: 300 },
 ];
 // selM = músculo selecionado no Progresso; evoArm = confirmação do botão "Zerar evolução".
 let selM = 'peito',
@@ -1925,22 +1927,23 @@ const MGOF = (g) =>
     biceps: 'braços',
     triceps: 'braços',
   })[g] || g;
-// Desenho anatômico com o nível de cada músculo. A cor é aplicada em modo "multiply" sobre a
-// ilustração em tons de cinza: níveis mais altos ficam mais escuros, então a ordem se lê sem legenda.
+// Desenho anatômico com o nível de cada músculo. A cor do nível é pintada por cima da ilustração
+// com 78% de opacidade (88% se o músculo foi treinado hoje): a cor fica fiel à legenda e o desenho
+// dos músculos continua aparecendo por baixo.
 function anatSvg(st) {
   return (
     `<svg viewBox="100 0 1130 1199" width="100%" style="display:block" role="img" aria-label="Anatomia muscular com o nível de cada músculo"><image href="${IMG}" x="0" y="0" width="1312" height="1199"/>` +
     Object.entries(ZN)
       .map(([g, ps]) => {
         const [c, s, t, l, n] = st(g);
-        return `<g data-act="mus" data-g="${g}" fill="${n ? c : '#fff'}" fill-opacity="${n ? (t ? 0.95 : 0.8) : 0}" stroke="${s ? 'var(--tx)' : 'none'}" stroke-width="${s ? 5 : 0}" stroke-linejoin="round" style="cursor:pointer;mix-blend-mode:${n ? 'multiply' : 'normal'}" role="button" aria-label="${l}">${ps.map((p) => `<polygon points="${p}"/>`).join('')}</g>`;
+        return `<g data-act="mus" data-g="${g}" fill="${n ? c : '#fff'}" fill-opacity="${n ? (t ? 0.88 : 0.78) : 0}" stroke="${s ? '#0e1726' : 'none'}" stroke-width="${s ? 6 : 0}" stroke-linejoin="round" style="cursor:pointer" role="button" aria-label="${l}">${ps.map((p) => `<polygon points="${p}"/>`).join('')}</g>`;
       })
       .join('') +
     '</svg>'
   );
 }
 // Cor do texto sobre a cor de um nível (escuro nos níveis claros, branco nos escuros).
-const lvTx = (k) => (k >= 3 ? '#fff' : '#0e1726');
+const lvTx = (k) => (k >= 4 ? '#fff' : '#0e1726');
 function vPr() {
   // 1) Séries por semana × faixa-alvo (últimos 7 dias).
   const days7 = Array.from({ length: 7 }, (_, i) => {
@@ -2009,7 +2012,7 @@ ${bar(pc, 1, l ? LV[l].c : 'var(--mu)')}
 <div class="lvls">${gs
     .map((g) => {
       const k = lvl(tot(g));
-      return `<button class="lvl${g === selM ? ' on' : ''}" data-act="mus" data-g="${g}"><span>${MN[g]}</span><span class="dots5" aria-hidden="true">${[1, 2, 3, 4, 5].map((i) => `<i style="${i <= k ? `background:${LV[k].c}` : ''}"></i>`).join('')}</span><small>${k} · ${LV[k].n}</small></button>`;
+      return `<button class="lvl${g === selM ? ' on' : ''}" data-act="mus" data-g="${g}"><span>${MN[g]}</span><span class="dots5" aria-hidden="true">${[1, 2, 3, 4, 5].map((i) => `<i style="${i <= k ? `background:${LV[i].c}` : ''}"></i>`).join('')}</span><small>${k} · ${LV[k].n}</small></button>`;
     })
     .join('')}</div></div>`;
   // 4) Força estimada e explicações.
