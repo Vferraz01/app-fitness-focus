@@ -14,18 +14,18 @@ O app é um **site** feito com três tecnologias, e cada uma tem um papel:
 | `css/style.css` | CSS | **A decoração**: cores, tamanhos, espaçamentos |
 | `js/app.js` | JavaScript | **A parte elétrica e o morador**: faz tudo acontecer, calcula, guarda e desenha as telas |
 
-Fora esses três arquivos, há a pasta `assets/` (a imagem do corpo humano) e `docs/` (capturas de tela e este guia).
+Fora esses três arquivos, há a pasta `assets/` (a imagem do corpo humano e os ícones do app), `docs/` (capturas de tela e este guia) e dois arquivos que permitem instalar o site como app: `manifest.webmanifest` (nome, ícones e cores) e `sw.js` (guarda os arquivos para abrir sem internet).
 
 ---
 
 ## 2. `index.html`: quase vazio de propósito
 
-Abra o arquivo: ele tem só umas 15 linhas. O que importa são estes pedaços:
+Abra o arquivo: ele tem poucas linhas. O que importa são estes pedaços:
 
 ```html
 <link rel="stylesheet" href="css/style.css">   <!-- liga o visual -->
 <div class="wrap">
-  <header><h1>Fitness Focus</h1> ... </header>
+  <header id="top"> ...título da tela e avatar... </header>
   <main id="main"></main>                      <!-- AQUI aparece cada página -->
 </div>
 <div id="toast" hidden></div>                  <!-- avisos rápidos -->
@@ -33,7 +33,7 @@ Abra o arquivo: ele tem só umas 15 linhas. O que importa são estes pedaços:
 <script src="js/app.js"></script>              <!-- liga o cérebro -->
 ```
 
-O truque do projeto é este: o HTML tem **espaços vazios** (`<main>` e `<nav>`), e o JavaScript **preenche esses espaços** conforme você navega. Por isso o site é uma "página única": o menu e o título nunca recarregam, só o conteúdo do meio troca.
+O truque do projeto é este: o HTML tem **espaços vazios** (`<main>`, `<nav>` e o título do cabeçalho), e o JavaScript **preenche esses espaços** conforme você navega. Por isso o site é uma "página única": nada recarrega, só o conteúdo troca.
 
 O `id="main"` funciona como um endereço. O JavaScript diz "coloque tal conteúdo no elemento chamado `main`".
 
@@ -63,7 +63,7 @@ Cada elemento do app tem um nome de "estilo": `.card` (caixa branca arredondada)
 
 ## 4. `js/app.js`: o cérebro
 
-É o arquivo grande (cerca de 1.800 linhas, já formatado e comentado). Para entendê-lo, guarde uma ideia só:
+É o arquivo grande (cerca de 2.800 linhas, já formatado e comentado). Para entendê-lo, guarde uma ideia só:
 
 > **Tudo gira em torno de um objeto chamado `S` (o "estado"). A tela é sempre um desenho do que há dentro de `S`.**
 
@@ -75,14 +75,20 @@ let S = { profile:{...}, plan:[], wp:{...}, diet:{}, water:{}, rem:{...}, dd:{},
 
 | Campo | O que guarda |
 |---|---|
-| `profile` | sexo, idade, peso, altura, atividade, objetivo, horários, preferência alimentar |
-| `wp` | escolhas do Início: objetivo, dias, tempo (`time`), nível (`level`), frequências escolhidas manualmente por músculo (`freqs`, vazio = automático) e estratégia (`strat`) |
-| `plan` | o treino: lista de dias, e cada dia tem uma lista de exercícios com as séries registradas |
+| `profile` | nome, sexo, idade, peso, altura, atividade, objetivo da dieta, horários, preferência alimentar |
+| `wp` | plano de treino: objetivo, dias, tempo (`time`), nível (`level`), frequências manuais por músculo (`freqs`) e estratégia (`strat`) |
+| `plan` | o treino: lista de dias, e cada dia tem uma lista de exercícios com as séries registradas (`log`) |
+| `cur` | qual dia do plano é o próximo (avança ao finalizar um treino) |
+| `sess` | histórico dos treinos finalizados (data, séries, duração, volume, recordes) |
+| `last` | repetições e carga da última série de cada exercício ("Última vez") |
 | `diet` | alimentos consumidos, organizados por data |
 | `menu` | cardápio sugerido, organizado por data |
 | `water` | registros de água, organizados por data |
 | `rem` | configuração dos lembretes de água |
-| `dd`, `e1`, `bd` | pontos dos músculos por dia, força estimada por exercício e recordes do dia (usados na Evolução) |
+| `dd`, `vs` | pontos dos músculos e séries concluídas por grupo, por dia (usados no Progresso) |
+| `e1`, `bd` | força estimada por exercício e dia do último recorde |
+
+A função `norm()` garante que todos esses campos existam, mesmo em dados salvos por versões antigas.
 
 Os campos organizados "por data" usam a data como chave, por exemplo `S.water["2026-11-23"]`.
 
@@ -101,16 +107,17 @@ const save = () => { localStorage.setItem(KEY, JSON.stringify(S)) ... }
 ### 4.3 Como a tela é desenhada: `render()`
 
 ```js
-function render(){
-  const V = { inicio:vI, treino:vT, evolucao:vE, dieta:vD, agua:vA, perfil:vP };
-  $('#main').innerHTML = V[tab]();          // desenha a página atual
-  $('#nav').innerHTML  = ...                // desenha o menu de baixo
+function draw(){
+  const V = { hoje:vH, treino:vT, nutricao:vN, progresso:vPr, perfil:vP, plano:vPl };
+  $('#main').innerHTML = ob ? vO() : fo ? vF() : V[tab]();   // desenha o que estiver aberto
+  $('#nav').innerHTML  = ...                                 // desenha o menu de baixo
 }
 ```
 
-- Existe **uma função por página**: `vI` (Início), `vT` (Treino), `vE` (Evolução), `vD` (Dieta), `vA` (Água), `vP` (Perfil). O "v" vem de *view* (visão).
-- Cada função **devolve um texto HTML** montado a partir de `S`. Por exemplo, `vA()` lê os registros de água, calcula o total e devolve o HTML com o medidor.
-- `render()` escolhe a função da página atual (`tab`) e **substitui todo o conteúdo** de `<main>` por esse HTML novo.
+- Existe **uma função por página**: `vH` (Hoje), `vT` (Treino), `vN` (Nutrição, que chama `vD` para comida e `vA` para água), `vPr` (Progresso), `vP` (Perfil) e `vPl` (Ajustar plano). O "v" vem de *view* (visão).
+- Duas telas cobrem o app inteiro, sem menu: `vO` (configuração inicial, quando a variável `ob` está preenchida) e `vF` (modo treino, quando `fo` está preenchida).
+- Cada função **devolve um texto HTML** montado a partir de `S`.
+- `render()` chama `draw()` com uma trava (`rendering`) para não redesenhar no meio de outro redesenho.
 
 Essa ideia ("o estado manda, a tela é redesenhada") é a mesma de frameworks famosos como React. Aqui está feita na versão mais simples.
 
@@ -136,7 +143,9 @@ function route(){ tab = location.hash.slice(1) ...; render() }
 addEventListener('hashchange', route);
 ```
 
-Os botões do menu são links como `href="#treino"`. Ao clicar, o endereço muda para `...#treino`, o navegador avisa ("hashchange") e `route()` descobre qual página é, guarda em `tab` e chama `render()`. Não há recarregamento de página.
+Os botões do menu são links como `href="#treino"`. Ao clicar, o endereço muda para `...#treino`, o navegador avisa ("hashchange") e `route()` descobre qual página é, guarda em `tab` e chama `render()`. Endereços da versão 1 (`#inicio`, `#dieta`, `#agua`, `#evolucao`) são traduzidos pela tabela `OLD`.
+
+O modo treino e a configuração inicial não mudam o endereço: são estados (`fo` e `ob`) que `render()` desenha por cima de tudo.
 
 ### 4.6 Como os botões funcionam: eventos
 
@@ -177,28 +186,29 @@ O arquivo está em ordem de montagem. Use `Ctrl+F` no VS Code para procurar pelo
 
 | Nome | O que faz |
 |---|---|
-| `S`, `save`, `push` | Estado e salvamento (local e, no claude.ai, na conta) |
-| `EX` | Lista de exercícios: nome, grupo muscular e local |
-| `DESC` | Texto do "Como fazer" de cada exercício |
-| `FOODS` | Tabela de alimentos: nome, kcal, proteína, carboidrato e gordura por 100 g |
-| `GOALS` | Objetivos de treino: séries, repetições e descanso |
-| `TPL`, `SPLIT`, `STR` | Modelos de dia de treino e estratégias de divisão (corpo todo, superiores/inferiores…) |
-| `calc()` | Calcula as metas de calorias, macros e água |
-| `autoFreq()`, `wantFreq()` | Frequência padrão por dias e objetivo; as escolhas manuais (`wp.freqs`) têm prioridade |
-| `buildPlan()`, `planAuto()`, `planTpl()` | Montam a semana: músculos por dia, tempo estimado, frequência e séries por músculo |
-| `gen()` | Transforma o plano da semana em exercícios (S.plan) |
-| `rate()` | Compara a frequência que a estratégia entrega com a pedida e define a etiqueta (Recomendada, Possível, Menos indicada) |
-| `exDone`, `setRows` | Marca exercícios concluídos e desenha as linhas de série |
-| `aw`, `paceF`, `armRem`, `tick` | Horários acordado/dormindo, ritmo de hidratação e lembretes |
-| `genMeal`, `genMenu`, `mealPlan` | Gerador de cardápio e a tela do plano de refeições |
-| `pts`, `award`, `lvl` | Pontos por série, força estimada (1RM) e níveis musculares |
-| `ZN`, `anatSvg` | Regiões do corpo e o desenho da Evolução |
-| `vI`, `vT`, `vE`, `vD`, `vA`, `vP` | As seis páginas |
-| `render`, `route` | Desenham a página e controlam a navegação |
+| `S`, `norm`, `save`, `push` | Estado, normalização e salvamento (local e, no claude.ai, na conta) |
+| `TABS` | As quatro abas do menu, com o desenho de cada ícone |
+| `EX`, `DESC`, `FOODS`, `GOALS` | Exercícios, "Como fazer", alimentos e objetivos de treino |
+| `TPL`, `STR` | Modelos de dia e estratégias de divisão |
+| `calc()` | Metas de calorias, macros e água |
+| `autoFreq()`, `wantFreq()`, `weekly()` | Frequência e séries semanais por músculo |
+| `buildPlan()`, `planAuto()`, `planTpl()`, `gen()` | Montam a semana e transformam em exercícios (`S.plan`) |
+| `rate()` | Etiqueta de cada estratégia (Recomendada, Possível, Menos indicada) |
+| `aw`, `paceF`, `armRem`, `tick`, `wCfg` | Horários, ritmo de hidratação e lembretes |
+| `genMeal`, `genMenu`, `mealPlan` | Cardápio automático e o cartão "Cardápio do dia" |
+| `pts`, `award`, `lvl`, `LV` | Força estimada (1RM), pontos, séries por semana, recordes e níveis |
+| `G2D`, `alignGoal`, `goalMismatch` | Objetivo único entre treino e dieta |
+| `ring`, `ico`, `IC`, `flash` | Anéis de progresso, ícones SVG e avisos que somem sozinhos |
+| `vH` | Página Hoje |
+| `vT`, `edPanel` | Página Treino e gaveta de edição de um dia |
+| `vF`, `fSet`, `setDef`, `startRest`, `finishWorkout` | Modo treino: séries, valores pré-preenchidos, descanso e resumo |
+| `vN`, `vD`, `vA`, `recentFoods` | Nutrição: comida, água e alimentos recentes |
+| `vPr`, `anatSvg`, `ZN` | Progresso: volume semanal, recordes e mapa muscular |
+| `vP`, `vPl` | Perfil e Ajustar plano |
+| `OBQ`, `openOnb`, `vO` | Configuração inicial |
+| `render`, `route` | Desenham a tela e controlam a navegação |
 | os dois `addEventListener` | Tratam cliques e mudanças |
 | bloco `(async()=>{...})()` no fim | Sincroniza com a conta quando o app roda dentro do claude.ai |
-
----
 
 ## 6. Os cálculos, em português
 
@@ -214,6 +224,11 @@ O arquivo está em ordem de montagem. Use `Ctrl+F` no VS Code para procurar pelo
 2. O app estima sua carga máxima em 1 repetição: `carga × (1 + repetições ÷ 30)`, a fórmula de Epley, contando no máximo 12 repetições.
 3. Compara com o melhor valor já registrado naquele exercício. Se a série está abaixo de 60% dele, vale 0 (carga leve). Se superar o recorde, ganha +1 ponto.
 4. Os pontos somados definem o nível (`LV`): 0, 1, 25, 70, 160 e 300 pontos.
+5. Se a força estimada passar a melhor registrada, a série é marcada como **recorde** (`g.pr`).
+
+### Séries por semana (`vPr`)
+1. Cada série concluída soma 1 em `S.vs[data][grupo]` (quadríceps, posterior, glúteos e panturrilha contam como pernas; bíceps e tríceps, como braços).
+2. A faixa-alvo de cada grupo vai de 80% a 140% das séries semanais calculadas por `weekly()` para o seu objetivo e nível.
 
 ### Cardápio (`genMenu` e `genMeal`)
 1. Divide as metas do dia entre as refeições (lanches e ceia pesam menos).
@@ -223,11 +238,12 @@ O arquivo está em ordem de montagem. Use `Ctrl+F` no VS Code para procurar pelo
 
 ---
 
-## 7. A imagem do corpo na Evolução
+## 7. A imagem do corpo no Progresso
 
-- A página mostra a imagem `assets/anatomia.webp` (uma foto de anatomia em preto e branco).
+- A página Progresso mostra a imagem `assets/anatomia.webp` (uma foto de anatomia em preto e branco).
 - Por cima dela há um desenho em **SVG** com formas (`ZN`: polígonos, listas de pontos `x,y`) que cobrem cada músculo.
 - Cada forma é colorida com a cor do nível do grupo e funciona como um botão: tocar nela escolhe o músculo.
+- As cores formam uma rampa de um só tom (do verde claro ao escuro) e são aplicadas em modo `multiply`: a sombra da ilustração continua visível e níveis mais altos ficam mais escuros.
 - O arquivo `ZN` parece "só números" porque são as coordenadas dos contornos.
 
 ---

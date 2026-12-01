@@ -12,7 +12,7 @@
 //   1. Ferramentas básicas e estado (S, save)
 //   2. Tabelas de dados (exercícios, alimentos, objetivos)
 //   3. Cálculos (metas, treino, água, cardápio, níveis musculares)
-//   4. As seis páginas (Início, Treino, Evolução, Dieta, Água, Perfil)
+//   4. As páginas (Hoje, Treino e modo treino, Nutrição, Progresso, Perfil, Ajustar plano, configuração inicial)
 //   5. Navegação (render/route) e eventos (cliques e mudanças)
 //   6. Sincronização com a conta (só funciona dentro do claude.ai)
 // ============================================================================
@@ -35,7 +35,7 @@ const ymd = (d) => d.toLocaleDateString('sv-SE');
 // O ESTADO: toda a memória do aplicativo.
 //   profile  → dados do perfil (sexo, idade, peso, altura, atividade, objetivo...)
 //   plan     → o treino: lista de dias, cada dia com sua lista de exercícios
-//   wp       → escolhas feitas no Início (objetivo, dias, frequência por músculo, tempo, nível, prioridade, estratégia)
+//   wp       → plano de treino, editado em Ajustar plano (objetivo, dias, frequência por músculo, tempo, nível, prioridade, estratégia)
 //   diet     → alimentos consumidos, por data
 //   water    → registros de água, por data
 // (outros campos são criados logo abaixo: rem, dd, best, e1, bd, menu)
@@ -63,26 +63,42 @@ let S = {
 };
 // Ao abrir o app, lê o que foi salvo antes (se houver) e mistura com o estado inicial.
 // JSON.parse transforma o texto guardado de volta em objeto.
+// FRESH = primeiro acesso neste aparelho (nada salvo): abre a configuração inicial.
+let FRESH = true;
 try {
   const r = localStorage.getItem(KEY);
-  if (r) S = Object.assign(S, JSON.parse(r));
+  if (r) {
+    S = Object.assign(S, JSON.parse(r));
+    FRESH = false;
+  }
 } catch (e) {}
-// Garante que os campos adicionais existam (usuários antigos podem não ter salvo esses campos):
+// Garante que todos os campos existam (dados salvos por versões antigas podem não ter alguns):
 //   rem  → configuração do lembrete de água
-//   dd   → pontos dos músculos por dia
-//   best → melhor volume por exercício (campo antigo, mantido por compatibilidade)
+//   dd   → pontos dos músculos por dia          vs   → séries concluídas por grupo e por dia
+//   best → campo antigo, mantido por compatibilidade
 //   e1   → força máxima estimada (1RM) por exercício
 //   bd   → dia em que cada exercício bateu recorde
 //   menu → cardápio sugerido, por data
-// Preferências de treino adicionadas depois (frequência por músculo, tempo, nível, músculo prioritário).
-S.wp = Object.assign({ time: 60, level: 'intermediario' }, S.wp);
-S.wp.freqs = S.wp.freqs || {};
-S.rem = S.rem || { on: false, iv: 30 };
-S.dd = S.dd || {};
-S.best = S.best || {};
-S.e1 = S.e1 || {};
-S.bd = S.bd || {};
-S.menu = S.menu || {};
+//   last → repetições e carga da última série de cada exercício ("última vez")
+//   sess → histórico de treinos finalizados      cur  → próximo dia do plano
+//   st   → início do treino em andamento (para medir a duração)
+function norm() {
+  S.wp = Object.assign({ time: 60, level: 'intermediario' }, S.wp);
+  S.wp.freqs = S.wp.freqs || {};
+  S.rem = S.rem || { on: false, iv: 30 };
+  for (const k of ['dd', 'best', 'e1', 'bd', 'menu', 'last', 'vs']) S[k] = S[k] || {};
+  S.sess = S.sess || [];
+  S.cur = S.cur || 0;
+  // Quem já tinha séries registradas ganha a "última vez" a partir delas.
+  (S.plan || []).forEach((d) =>
+    d.items.forEach((x) =>
+      (x.log || []).forEach((g) => {
+        if (g && g.d && g.r !== undefined && g.r !== '' && !S.last[x.n]) S.last[x.n] = { r: g.r, w: g.w ?? '' };
+      })
+    )
+  );
+}
+norm();
 // Variáveis da sincronização com a conta (só usadas dentro do claude.ai):
 //   cref = documento na nuvem, ct = temporizador do envio, ready/first = controle de carregamento.
 let cref = null,
@@ -91,6 +107,7 @@ let cref = null,
   first = true;
 // Mostra no topo da página a situação do salvamento ("Salvo só neste aparelho", "Salvo na sua conta"...).
 const setSync = (m) => {
+  syncMsg = m;
   const e = $('#sync');
   if (e) e.textContent = m;
 };
@@ -121,14 +138,13 @@ function push() {
 // date = dia que está sendo visto na Dieta e na Água.   lm = última refeição escolhida na lista.
 let date = ymd(new Date()),
   lm = 'Almoço';
-// Abas do menu de baixo: [identificador, ícone, nome]. O identificador vira o endereço (#treino).
+// Abas do menu de baixo: [identificador, nome, desenho do ícone em SVG]. O identificador vira o endereço (#treino).
+// Perfil não é uma aba: abre pelo avatar no topo. "Ajustar plano" abre pela aba Treino.
 const TABS = [
-  ['inicio', '🏠', 'Início'],
-  ['treino', '🏋️', 'Treino'],
-  ['evolucao', '📈', 'Evolução'],
-  ['dieta', '🍽️', 'Dieta'],
-  ['agua', '💧', 'Água'],
-  ['perfil', '👤', 'Perfil'],
+  ['hoje', 'Hoje', '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>'],
+  ['treino', 'Treino', '<path d="M3 9v6M6 6.5v11M18 6.5v11M21 9v6M6 12h12"/>'],
+  ['nutricao', 'Nutrição', '<path d="M7 3v8a2 2 0 0 0 2 2v8M11 3v8a2 2 0 0 1-2 2M17 21V3c-2 1.5-3 4-3 7s1 4 3 4"/>'],
+  ['progresso', 'Progresso', '<path d="M4 19h16M6 15l4-4 3 3 5-6"/><path d="M15 8h3v3"/>'],
 ];
 // Refeições do diário de consumo.
 const MEALS = ['Café da manhã', 'Almoço', 'Lanche', 'Jantar', 'Ceia'];
@@ -136,7 +152,7 @@ const MEALS = ['Café da manhã', 'Almoço', 'Lanche', 'Jantar', 'Ceia'];
 // ===== 2. TABELAS DE DADOS ===================================================
 
 // Exercícios: [nome, grupo muscular, local]. Local: a = academia, o = ar livre, b = ambos.
-// O grupo muscular decide qual músculo recebe pontos na página Evolução.
+// O grupo muscular decide qual músculo recebe pontos no Progresso.
 const EX = [
   ['Supino reto', 'peito', 'a'],
   ['Supino inclinado', 'peito', 'a'],
@@ -297,7 +313,7 @@ function calc() {
 }
 
 // GERAR TREINO: monta S.plan (a lista de dias) a partir do planejamento semanal (buildPlan),
-// que considera objetivo, dias, frequência por músculo, tempo, nível e estratégia escolhidos no Início.
+// que considera objetivo, dias, frequência por músculo, tempo, nível e estratégia escolhidos em Ajustar plano.
 function gen() {
   const { goal } = S.wp,
     [, sets, reps, rest] = GOALS[goal],
@@ -442,22 +458,6 @@ const exDone = (x) => {
   const l = x.log || [];
   return x.s > 0 && Array.from({ length: x.s }, (_, j) => l[j] && l[j].d).every(Boolean);
 };
-// Desenha as linhas de série de um exercício: caixa de marcar, repetições feitas e carga (kg) ou distância (km) no cardio.
-const setRows = (x, di, i) => {
-  // Exercício com o peso do corpo: a carga vem do Perfil; o campo de kg vira "carga extra" (opcional).
-  const bw = !isC(x) && bwFrac(x) ? Math.round(bwLoad(x) * 10) / 10 : 0,
-    info = bw
-      ? `<p class="sub" style="margin:0 0 6px;font-size:14px">Peso do corpo no Perfil: <b>${+S.profile.peso || 70} kg</b>${+S.profile.peso ? '' : ' (padrão — preencha no Perfil)'} · carga considerada: <b>≈ ${bw} kg</b>. Use o campo de kg só se houver carga extra (colete, anilha).</p>`
-      : '';
-  return (
-    info +
-    Array.from({ length: x.s }, (_, j) => {
-      const g = (x.log || [])[j] || {},
-        a = `data-d="${di}" data-i="${i}" data-j="${j}"`;
-      return `<div class="set${g.d ? ' on' : ''}"><input type="checkbox" data-f="sd" ${a}${g.d ? ' checked' : ''} aria-label="Série ${j + 1} feita"><span>Série ${j + 1}${g.d ? ` <small style="color:${g.xp > 0 ? 'var(--ok)' : 'var(--warn)'}">${g.xp > 0 ? '+' + r1(g.xp) + ' pts' : 'carga leve: 0 pts'}</small>` : ''}</span><input type="number" min="0" inputmode="numeric" data-f="sl" data-k="r" ${a} placeholder="${esc(x.r)}" value="${g.r ?? ''}" aria-label="${isC(x) ? 'Tempo em minutos' : 'Repetições feitas'}">${isC(x) ? (isDist(x) ? `<input type="number" min="0" step="0.1" data-f="sl" data-k="w" ${a} placeholder="km" value="${g.w ?? ''}" aria-label="Distância em km">` : '<span></span>') : `<input type="number" min="0" step="0.5" data-f="sl" data-k="w" ${a} placeholder="${bw ? '+ kg extra' : 'kg'}" value="${g.w ?? ''}" aria-label="${bw ? 'Carga extra em kg' : 'Carga em kg'}">`}</div>`;
-    }).join('')
-  );
-};
 // Converte um horário "07:30" em minutos desde meia-noite (450). Facilita as contas de horário.
 const mn = (s) => {
   const [a, b] = (s || '0:0').split(':');
@@ -506,8 +506,9 @@ function tick() {
   if ((n.getHours() * 60 + n.getMinutes() - w.a + 1440) % 1440 > w.len) return;
   const ml = remAmt(),
     t = $('#toast');
-  t.innerHTML = `💧 Hora de beber água: ${ml} ml <button class="pri sm" data-act="addR" data-v="${ml}">Já bebi</button><button class="sm" data-act="hideT">Depois</button>`;
+  t.innerHTML = `Hora de beber água: ${ml} ml <button class="pri sm" data-act="addR" data-v="${ml}">Já bebi</button><button class="sm" data-act="hideT">Depois</button>`;
   t.hidden = false;
+  clearTimeout(toastT);
   try {
     // Notificação do navegador, se o usuário permitiu.
     if (window.Notification && Notification.permission === 'granted')
@@ -593,12 +594,16 @@ const addD = (d, n) => {
   x.setDate(x.getDate() + n);
   return ymd(x);
 };
-// Mostra um aviso curto na barra inferior (o mesmo local dos lembretes).
-const note = (m) => {
+// Mostra um aviso curto (o mesmo local dos lembretes). Some sozinho depois de alguns segundos.
+let toastT = 0;
+const flash = (html, ms = 4500) => {
   const t = $('#toast');
-  t.innerHTML = esc(m) + ' <button class="sm" data-act="hideT">Ok</button>';
+  t.innerHTML = html + ' <button class="sm" data-act="hideT">Ok</button>';
   t.hidden = false;
+  clearTimeout(toastT);
+  if (ms) toastT = setTimeout(() => (t.hidden = true), ms);
 };
+const note = (m) => flash(esc(m));
 // Listas de alimentos candidatos por papel na refeição (proteína, carboidrato, fruta...), que mudam conforme o objetivo.
 // O gerador escolhe um item de cada lista, girando conforme o dia, para variar o cardápio.
 const POOLS = (g) => {
@@ -824,7 +829,7 @@ const mealPlan = (c) => {
     stale = ok && mu.sig !== sigOf(c, n),
     T = ok ? sum(mu.meals.flatMap((m) => m.items)) : null;
   return `<div class="card">
-<h3 style="margin-bottom:8px">Plano de refeições</h3>
+<h3>Cardápio do dia</h3>
 <div class="row">
 <div><label>Refeições por dia</label><select data-f="pr" data-k="refs">${opts(
     [3, 4, 5, 6].map((v) => [v, v]),
@@ -844,7 +849,7 @@ const mealPlan = (c) => {
      return `<div style="border-top:1px solid var(--bd);padding:8px 0">
 <div class="row" style="align-items:center"><b style="flex:1 1 140px">${m.time} · ${esc(m.name)}</b><small style="flex:0 1 auto;color:var(--mu)">${Math.round(ms.k)} kcal · P ${Math.round(ms.p)} · C ${Math.round(ms.c)} · G ${Math.round(ms.f)}</small></div>
   ${m.items.map((e) => `<div class="li" style="border:0;padding:3px 0"><span>${esc(e.n)}${e.n === 'Ovo cozido' ? ` (≈${Math.max(1, Math.round(e.g / 50))} un)` : ''}</span><small>${e.g} g · ${Math.round(e.k)} kcal</small></div>`).join('')}
-  <div class="row" style="margin-top:6px"><button class="sm${m.ids ? '' : ' pri'}" data-act="${m.ids ? 'undoM' : 'regM'}" data-i="${i}">${m.ids ? 'Registrado ✓ (desfazer)' : 'Registrar refeição'}</button>${m.ids ? '' : `<button class="sm" data-act="swapM" data-i="${i}">Trocar</button>`}</div></div>`;
+  <div class="row" style="margin-top:6px"><button class="sm${m.ids ? '' : ' pri'}" data-act="${m.ids ? 'undoM' : 'regM'}" data-i="${i}">${m.ids ? 'Registrado · desfazer' : 'Comi isso'}</button>${m.ids ? '' : `<button class="sm" data-act="swapM" data-i="${i}">Trocar</button>`}</div></div>`;
    })
    .join('')}
  <p class="sub" style="margin:8px 0 0;font-size:14px">Intervalo de cerca de ${r1(st / 60)} h entre refeições, do despertar até 2h30 antes de dormir. O cardápio usa suas metas, seu objetivo, sua preferência alimentar e seus horários (perfil).</p></div>`;
@@ -889,7 +894,7 @@ const LVLS = {
   avancado: ['Avançado', 1.25],
 };
 // Séries semanais por músculo para um praticante intermediário, conforme o objetivo.
-// Valores práticos baseados nas pesquisas citadas na página Início (não são uma prescrição médica).
+// Valores práticos baseados nas pesquisas citadas em Ajustar plano (não são uma prescrição médica).
 const VOLW = { hipertrofia: 12, forca: 10, emagrecimento: 9, resistencia: 9 };
 // Braços e abdômen já recebem trabalho indireto dos exercícios compostos, então pedem menos séries diretas.
 const VOLM = { braços: 0.8, core: 0.6 };
@@ -1074,7 +1079,7 @@ const STR = {
   },
 };
 // Textos das etiquetas de indicação.
-const BL = { rec: 'Recomendada', ok: 'Possível', low: 'Menos indicada' };
+const BL = { rec: 'Recomendada', alt: 'Alternativa', ok: 'Possível', low: 'Menos indicada' };
 // Compara a frequência que a estratégia entrega com a desejada pelo usuário (peito, costas, ombros e pernas)
 // e devolve [selo, explicação]. "Faltar" frequência pesa mais do que "sobrar".
 function rate(w, k) {
@@ -1120,146 +1125,22 @@ function rate(w, k) {
   return [r, tx];
 }
 
-// ===== 4. AS PÁGINAS =========================================================
-// Cada função abaixo (vI, vT, vE, vD, vA, vP) devolve o HTML da página, montado a partir de `S`.
-// O "v" vem de "view" (visão).
 
-// PÁGINA INÍCIO: objetivo e preferências (dias, tempo, nível e frequência de cada músculo),
-// escolha da estratégia e prévia da semana.
-function vI() {
-  const w = S.wp;
-  // Valores padrão (usuários antigos podem não ter salvo as novas preferências) e limites coerentes.
-  w.time = w.time || 60;
-  w.level = w.level || 'intermediario';
-  w.freqs = w.freqs || {};
-  // Escolhas manuais acima do número de dias deixam de valer (cada músculo treina no máximo 1× por dia).
-  for (const m in w.freqs) if (w.freqs[m] > w.days) delete w.freqs[m];
-  const manual = Object.keys(w.freqs).length > 0,
-    auto = autoFreq(w);
-  // av = estratégias disponíveis para os dias escolhidos. Se a salva não serve mais, usa a sob medida.
-  const av = Object.keys(STR).filter((k) => STR[k].d.includes(w.days));
-  if (!av.includes(w.strat)) w.strat = 'auto';
-  const g = GOALS[w.goal],
-    P = buildPlan(w),
-    want = wantFreq(w),
-    rated = av.map((k) => [k, ...rate(w, k)]),
-    ord = { rec: 0, ok: 1, low: 2 };
-  // Mantém a sob medida no topo e ordena as demais pela indicação.
-  rated.sort((a, b) => (a[0] === 'auto' ? -1 : b[0] === 'auto' ? 1 : ord[a[1]] - ord[b[1]]));
-  // Dicas personalizadas conforme as escolhas.
-  const tips = [];
-  if (Object.values(w.freqs).includes(1))
-    tips.push(
-      'Treinar um músculo só 1× por semana é possível, mas a meta-análise de 2016 associou 2× ou mais a ganhos maiores de massa. Considere 2×.'
-    );
-  if (Object.values(w.freqs).includes(3) && w.level === 'iniciante')
-    tips.push(
-      'Para quem está começando, 2× por músculo costuma bastar: o volume semanal pesa mais que a frequência e a recuperação importa.'
-    );
-  if (manual)
-    tips.push(
-      'Suas escolhas de frequência foram priorizadas; os músculos que você não alterou seguem o padrão automático.'
-    );
-  if (P.days.some((d) => Object.values(d.g).some((n) => n * g[1] > 12)))
-    tips.push(
-      'Alguns dias têm muitas séries para um mesmo músculo. Como regra prática, dividir em mais dias mantém a qualidade das séries.'
-    );
-  if (P.over)
-    tips.push(
-      `Mesmo com 1 exercício por músculo, alguns dias passam de ${w.time} min (séries pesadas pedem descanso longo). Aumente o tempo ou reduza a frequência.`
-    );
-  if (P.cut)
-    tips.push(
-      `Para caber em ${w.time} min, alguns dias ficaram com menos exercícios. Aumente o tempo ou os dias para manter o volume.`
-    );
-  return `<h2>Início</h2>
-<p class="sub">Conte seus objetivos e preferências. O app monta a estratégia da semana com base nelas e em pesquisas sobre volume e frequência de treino.</p>
- <div class="card">
-<h3>Seu objetivo e sua rotina</h3>
-<div class="row">
-<div><label>Objetivo do treino</label><select aria-label="Objetivo" data-f="wp" data-k="goal">${opts(
-    Object.entries(GOALS).map(([k, v]) => [k, v[0]]),
-    w.goal
-  )}</select></div>
- <div><label>Dias de treino por semana</label><select aria-label="Dias" data-f="wp" data-k="days">${opts(
-   [2, 3, 4, 5, 6].map((n) => [n, n]),
-   w.days
- )}</select></div></div>
-<div class="row">
-<div><label>Tempo por treino</label><select aria-label="Tempo por treino" data-f="wp" data-k="time">${opts(
-    [45, 60, 75, 90].map((n) => [n, n + ' min']),
-    w.time
-  )}</select></div>
- <div><label>Experiência com treino</label><select aria-label="Nível" data-f="wp" data-k="level">${opts(
-   Object.entries(LVLS).map(([k, v]) => [k, v[0]]),
-   w.level
- )}</select></div></div>
- <p class="sub" style="margin:0;font-size:13px">Experiência: iniciante = menos de 1 ano de treino · intermediário = 1 a 3 anos · avançado = mais de 3 anos.</p>
-<h3 style="margin:14px 0 2px">Estímulo por músculo</h3>
- <p class="sub" style="margin:0 0 4px;font-size:14px">${manual ? 'Você ajustou a frequência manualmente: o app prioriza essas escolhas.' : `Padrão automático para ${w.days} dias e ${GOALS[w.goal][0].toLowerCase()}: ${auto}× por semana. Altere um músculo para escolher manualmente.`}</p>
- ${MG.map(
-   (m) =>
-     `<div class="li"><span>${MGN[m]}<br><small class="sub" style="color:${P.freq[m] >= want[m] ? 'inherit' : 'var(--warn)'}">${P.freq[m]}×/sem · ${P.vol[m]} séries</small></span><select aria-label="Frequência de ${MGN[m]}" data-f="wf" data-k="${m}" style="width:auto;flex:0 0 160px">${opts(
-       [
-         ['auto', `Automático (${Math.min(auto, w.days)}×)`],
-         ...[1, 2, 3].filter((n) => n <= w.days).map((n) => [n, n + '× por semana']),
-       ],
-       w.freqs[m] || 'auto'
-     )}</select></div>`
- ).join('')}
- ${manual ? '<div style="margin-top:8px"><button data-act="resetFreq">Voltar ao automático</button></div>' : ''}
- <p class="msg" style="color:var(--mu)">Prescrição inicial: ${g[1]} séries de ${g[2]} repetições, descanso de ${g[3]} s${w.goal === 'emagrecimento' || w.goal === 'resistencia' ? ', com cardio no fim do treino' : ''}.</p></div>
- <div class="card">
-<h3>Estratégia da semana</h3>
-<p class="sub" style="margin:2px 0 0">Opções para ${w.days} dias, avaliadas pela frequência de cada músculo, pelo tempo e pelo objetivo.</p>
- ${rated
-   .map(
-     ([k, r, tx]) =>
-       `<label class="opt"><input type="radio" name="st" data-f="wp" data-k="strat" value="${k}"${k === w.strat ? ' checked' : ''}><span><b>${STR[k].n}</b> <span class="pill ${r}">${BL[r]}</span><small>${STR[k].t}</small><small>${tx}</small></span></label>`
-   )
-   .join('')}
- </div>
- <div class="card">
-<h3>Prévia da semana</h3>
-<p class="sub" style="margin:2px 0 6px">${STR[w.strat].n}</p>
- ${P.days
-   .map(
-     (d, i) =>
-       `<div class="li"><span><b>Dia ${'ABCDEF'[i]}</b> · ${esc(d.name)}<br><small class="sub">${MG.filter(
-         (m) => d.g[m]
-       )
-         .map((m) => MGN[m] + ' (' + d.g[m] + ')')
-         .join(', ')}</small></span><b style="white-space:nowrap">~${d.min} min</b></div>`
-   )
-   .join('')}
- ${tips.map((t) => `<p class="sub" style="margin:8px 0 0;font-size:14px">💡 ${t}</p>`).join('')}
- <div style="margin-top:12px"><button class="pri" data-act="gen">Gerar treino</button></div>
-<p class="sub" style="margin:8px 0 0;font-size:14px">${S.plan.length ? 'Gerar um novo treino substitui o atual.' : 'Depois de gerar, você ajusta tudo na aba Treino.'}</p></div>
- <div class="card ev">
-<details>
-<summary>O que dizem os estudos</summary>
- <p><b>Volume vem primeiro.</b> Uma revisão dose-resposta (Schoenfeld, Ogborn e Krieger, 2017) associou mais séries semanais por músculo a maior ganho de massa, e a meta-regressão de Pelland et al. (67 estudos, 2.058 participantes) confirma que o ganho cresce com o volume, com retornos decrescentes (mais fortes na força). Por isso o app define séries semanais por músculo (cerca de ${VOLW.hipertrofia} para ganho de massa, ajustadas por objetivo, nível e músculo) e só então as distribui pelos dias.</p>
- <p><b>Frequência.</b> A meta-análise de 2016 (Schoenfeld et al., 10 estudos) encontrou efeito maior treinando o músculo 2× por semana do que 1× (0,49 vs 0,30); se 3× supera 2× ficou indefinido. Análises posteriores mostram que, com o volume semanal igualado, a diferença é pequena. Frequência mais alta serve principalmente para dividir o volume em sessões mais curtas, para músculos que você quer priorizar e para quando o volume semanal é baixo (Stronger By Science).</p>
- <p><b>Como o app usa isso.</b> Se você não alterar nada, o app usa só os dias e o objetivo para definir a frequência de cada músculo (2× no ganho de massa, por exemplo). Se escolher quantas vezes quer estimular um músculo, essa escolha tem prioridade. O app calcula quantas séries cabem em cada sessão, espaça as sessões do mesmo músculo ao longo da semana (descanso de ao menos 2 dias quando possível), junta músculos que combinam e corta exercícios se o dia passar do tempo escolhido.</p>
- <p><b>Força.</b> Mais séries por sessão se associaram a maior ganho de força (Swinton, Schoenfeld e Murphy, 2024: 295 estudos, 6.710 participantes). Para este objetivo o app usa séries pesadas e descanso maior, o que também reduz o número de exercícios que cabem no tempo.</p>
- <p><b>Um estudo prático.</b> Em um ensaio com 49 homens treinados (6 semanas, bíceps), 9 séries por semana em 1 sessão renderam +4,3% de espessura, 18 séries em 2 sessões +9,5% e 27 séries em 2 sessões +5,4%, sem diferença estatisticamente significativa. Os autores sugerem 18 séries divididas em 2 sessões como escolha segura para a maioria.</p>
- <p><b>Emagrecimento e resistência.</b> Não encontrei estudos que relacionem esses objetivos a uma divisão específica. A indicação usa critérios práticos: tempo disponível, recuperação e regularidade, com cardio ao final.</p>
- <p style="color:var(--mu);font-size:14px">Os números do app são valores práticos inspirados nesses estudos, não uma prescrição individual. Se tiver lesão ou condição de saúde, converse com um profissional. Referências: Schoenfeld, Ogborn e Krieger (2016, Sports Medicine); Schoenfeld, Ogborn e Krieger (2017, J Sports Sci); Pelland et al. (pré-publicação, SportRxiv); Swinton, Schoenfeld e Murphy (2024, Sports Medicine); Stronger By Science, "Training frequency"; ensaio sobre volume e frequência em homens treinados (2019, Int J Sports Physiol Perform).</p></details></div>`;
-}
+// ----- Evolução muscular (níveis, pontos, ilustração) -----
 // Mapa nome do exercício → grupo muscular, criado a partir da lista EX.
 const GRP = Object.fromEntries(EX.map((e) => [e[0], e[1]]));
-// ----- Evolução muscular -----
 
 // Níveis: nome, cor e pontos mínimos (m) para alcançar cada um.
+// Rampa de um só tom (do claro ao escuro): a ordem dos níveis se lê sem legenda e sem depender de matiz.
 const LV = [
-  { n: 'Sem treino', c: '#9ca3af', m: 0 },
-  { n: 'Iniciante', c: '#38bdf8', m: 1 },
-  { n: 'Básico', c: '#34d399', m: 25 },
-  { n: 'Intermediário', c: '#facc15', m: 70 },
-  { n: 'Avançado', c: '#fb923c', m: 160 },
-  { n: 'Elite', c: '#c026d3', m: 300 },
+  { n: 'Sem treino', c: '#d7dde5', m: 0, s: 'Nenhum' },
+  { n: 'Iniciante', c: '#9fdcc6', m: 1, s: 'Inic.' },
+  { n: 'Básico', c: '#5cc39f', m: 25 },
+  { n: 'Intermediário', c: '#2a9d78', m: 70, s: 'Interm.' },
+  { n: 'Avançado', c: '#127559', m: 160, s: 'Avanç.' },
+  { n: 'Elite', c: '#0a4536', m: 300 },
 ];
-// selM = músculo selecionado na página Evolução; evoArm = confirmação do botão "Zerar evolução".
+// selM = músculo selecionado no Progresso; evoArm = confirmação do botão "Zerar evolução".
 let selM = 'peito',
   evoArm = false;
 // Compatibilidade: pontos antigos de "pernas" e "braços" passam para quadríceps e bíceps.
@@ -1270,33 +1151,44 @@ const tot = (g) => Object.values(S.dd).reduce((a, d) => a + dv(d, g), 0);
 // Descobre o nível (0 a 5) a partir dos pontos.
 const lvl = (x) => LV.reduce((a, l, i) => (x >= l.m ? i : a), 0);
 // Dá (ou retira) os pontos de uma série quando ela é marcada ou desmarcada.
-// x = exercício, g = a série. Avisa quando o músculo sobe de nível.
+// x = exercício, g = a série. Também conta a série no volume da semana (S.vs),
+// marca se ela foi um recorde (g.pr) e avisa quando o músculo sobe de nível.
 function award(x, g) {
   gmOf(x); // garante que exercícios criados pelo usuário tenham um grupo sugerido
   const gr = x.gm || FM(x.n);
-  // Se a série já tinha dado pontos antes, devolve esses pontos primeiro (evita contar duas vezes ao editar).
+  // Se a série já tinha contado antes, desfaz primeiro (evita contar duas vezes ao editar).
   if (g.xp && g.gr) {
     const o = S.dd[g.dt];
     if (o) o[g.gr] = Math.max(0, (o[g.gr] || 0) - g.xp);
   }
+  if (g.vg && g.vdt) {
+    const o = S.vs[g.vdt];
+    if (o && o[g.vg]) o[g.vg]--;
+    delete g.vg;
+  }
   g.xp = 0;
-  // Só pontua se a série estiver marcada e o exercício tiver um grupo muscular (cardio não pontua).
+  g.pr = false;
+  // Só conta se a série estiver marcada e o exercício tiver um grupo muscular (cardio não conta).
   if (!g.d || !gr || gr === 'cardio') return;
   const b0 = lvl(tot(gr)),
-    p = pts(x, g);
-
-  const dt = ymd(new Date());
+    ref0 = S.e1[x.n] || 0,
+    p = pts(x, g),
+    dt = ymd(new Date()),
+    mg = MGOF(gr);
   S.dd[dt] = S.dd[dt] || {};
   S.dd[dt][gr] = (S.dd[dt][gr] || 0) + p;
   g.xp = p;
   g.gr = gr;
   g.dt = dt;
+  S.vs[dt] = S.vs[dt] || {};
+  S.vs[dt][mg] = (S.vs[dt][mg] || 0) + 1;
+  g.vg = mg;
+  g.vdt = dt;
+  // Recorde: a força estimada desta série passou a melhor já registrada no exercício.
+  g.pr = ref0 > 0 && (S.e1[x.n] || 0) > ref0 * 1.005;
   const a = lvl(tot(gr));
-  // Subiu de nível: mostra o aviso.
   if (a > b0) {
-    const t = $('#toast');
-    t.innerHTML = `🎉 ${MN[gr]} subiu para ${LV[a].n}! <button class="sm" data-act="hideT">Ok</button>`;
-    t.hidden = false;
+    flash(`${MN[gr]} subiu para o nível ${a} · ${LV[a].n}.`);
   }
 }
 // Define o grupo muscular detalhado de um exercício (ex.: perna → quadríceps, posterior, glúteos ou panturrilha).
@@ -1347,7 +1239,7 @@ const BWF = [
 const bwFrac = (x) => (BWF.find((b) => b[0].test(x.n)) || [])[1];
 // Carga (kg) vinda do peso do corpo informado no Perfil (70 kg se ainda não preenchido).
 const bwLoad = (x) => (bwFrac(x) || 0) * (+S.profile.peso || 70);
-// PONTOS DE UMA SÉRIE (o coração da Evolução).
+// PONTOS DE UMA SÉRIE (o coração do Progresso).
 //   1) carga = carga extra informada + fração do peso do corpo (nos exercícios que usam o corpo)
 //   2) força estimada para 1 repetição (1RM, fórmula de Epley) = carga × (1 + repetições ÷ 30)
 //   3) compara com o melhor registro do exercício:
@@ -1377,16 +1269,6 @@ function pts(x, g) {
   if (e > ref) S.e1[x.n] = e;
   return p;
 }
-// Lista "Força estimada por exercício" (os 10 maiores valores) da página Evolução.
-const eList = () => {
-  const a = Object.entries(S.e1)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 10);
-  return a.length
-    ? `<div class="card">
-<h3 style="margin-bottom:6px">Força estimada por exercício</h3>${a.map(([n, v]) => `<div class="li"><span>${esc(n)}</span><b>${Math.round(v)} kg</b></div>`).join('')}<p class="sub" style="margin:6px 0 0;font-size:14px">Carga estimada para 1 repetição máxima, considerando carga e repetições. É ela que define se cada série conta e se você evoluiu.</p></div>`
-    : '';
-};
 // Imagem anatômica de base (arquivo em assets/).
 const IMG = 'assets/anatomia.webp';
 // Regiões clicáveis do corpo: para cada grupo muscular, uma lista de polígonos (pontos x,y)
@@ -1432,74 +1314,6 @@ const ZN = {
     '302,830 301,849 289,878 283,903 283,929 287,949 286,964 290,972 294,1006 304,1055 304,1070 301,1082 302,1102 300,1104 339,1104 344,1089 344,1079 337,1053 338,1029 347,991 349,971 357,957 363,937 364,914 357,875 357,865 363,854 367,841 349,840 321,831 308,832',
   ],
 };
-// Monta o desenho SVG da Evolução: a imagem de base + um polígono colorido por músculo.
-// `st(g)` devolve [cor, selecionado?, treinado hoje?, descrição, tem nível?] de cada grupo.
-function anatSvg(st) {
-  return (
-    `<svg viewBox="100 0 1130 1199" width="100%" style="display:block" role="img" aria-label="Anatomia muscular com o nível de cada músculo"><image href="${IMG}" x="0" y="0" width="1312" height="1199"/>` +
-    Object.entries(ZN)
-      .map(([g, ps]) => {
-        const [c, s, t, l, n] = st(g);
-        return `<g data-act="mus" data-g="${g}" fill="${n ? c : '#fff'}" fill-opacity="${n ? (t ? 1 : 0.8) : 0}" stroke="${s ? 'var(--ac)' : 'none'}" stroke-width="${s ? 3 : 0}" stroke-linejoin="round" style="cursor:pointer;mix-blend-mode:${n ? 'color' : 'normal'}" role="button" aria-label="${l}">${ps.map((p) => `<polygon points="${p}"/>`).join('')}</g>`;
-      })
-      .join('') +
-    '</svg>'
-  );
-}
-// PÁGINA EVOLUÇÃO: corpo colorido por nível, detalhes do músculo selecionado e lista de todos os grupos.
-function vE() {
-  // td = hoje; gs = lista de grupos; tdy(g) = pontos de hoje; wk(g) = pontos dos últimos 7 dias.
-  const td = ymd(new Date()),
-    dd = S.dd,
-    gs = Object.keys(MN),
-    T = tot,
-    tdy = (g) => dv(dd[td] || {}, g),
-    tp = gs.reduce((a, g) => a + tdy(g), 0),
-    wk = (g) => {
-      let s = 0;
-      for (let i = 0; i < 7; i++) {
-        const d = new Date();
-        d.setDate(d.getDate() - i);
-        s += dv(dd[ymd(d)] || {}, g);
-      }
-      return s;
-    };
-  // Do músculo selecionado: x = pontos, l = nível atual, nx = próximo nível, pc = progresso até ele (0 a 1).
-  const x = T(selM),
-    l = lvl(x),
-    nx = LV[l + 1],
-    pc = nx ? (x - LV[l].m) / (nx.m - LV[l].m) : 1;
-  return `<h2>Evolução muscular</h2>
-<p class="sub">Cada série marcada no Treino soma pontos ao músculo trabalhado. Toque em um músculo da ilustração para ver os detalhes.</p>
- <div class="card">${anatSvg((g) => [LV[lvl(T(g))].c, g === selM, tdy(g) > 0, MN[g] + ', ' + LV[lvl(T(g))].n, lvl(T(g)) > 0])}
- <div class="row" style="justify-content:center;gap:10px;margin-top:6px">${LV.map((v, i) => `<span style="flex:0 0 auto;font-size:13px"><i style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${v.c};vertical-align:-1px"></i> ${i} · ${v.n}</span>`).join('')}</div>
- <p class="sub" style="text-align:center;margin:8px 0 0;font-size:14px">Cor mais intensa = músculo trabalhado hoje (${r1(tp)} pontos hoje)</p></div>
- <div class="card">
-<div class="row" style="align-items:center">
-<h3>${MN[selM]}</h3><span class="pill" style="flex:0 0 auto;background:${LV[l].c};color:#101a2e">Nível ${l} · ${LV[l].n}</span></div>
-<div style="margin-top:8px">${bar(pc, 1, LV[l].c)}</div>
- <p class="msg">${nx ? `Faltam ${r1(nx.m - x)} pontos para o nível ${nx.n}.` : 'Nível máximo atingido.'}</p>
- <div class="stats">
-<div><b>${r1(x)}</b><span>pontos acumulados</span></div>
-<div><b>${r1(wk(selM))}</b><span>pontos nos últimos 7 dias</span></div>
-<div><b>${r1(tdy(selM))}</b><span>pontos hoje</span></div></div></div>
- <div class="card">${gs
-   .map((g) => {
-     const v = T(g),
-       k = lvl(v);
-     return `<div class="li" data-act="mus" data-g="${g}" style="cursor:pointer"><span style="flex:1"><b>${MN[g]}</b> <small>Nível ${k} · ${LV[k].n}</small>${bar(v - LV[k].m, LV[k + 1] ? LV[k + 1].m - LV[k].m : 1, LV[k].c)}</span><small>${r1(v)} pts</small></div>`;
-   })
-   .join('')}</div>
- ${eList()}<div class="card ev">
-<details>
-<summary>Como o nível é calculado</summary>
- <p>Cada série concluída gera pontos para o músculo do exercício conforme a força que você demonstrou nela. O app estima sua carga máxima para 1 repetição (1RM) a partir da carga e das repetições (fórmula de Epley, contando no máximo 12 repetições) e compara com o melhor que você já registrou naquele exercício. Série com pelo menos 60% desse melhor vale de 0,6 a 1 ponto; abaixo disso, a carga é leve demais e vale 0. Bater um novo recorde de força no exercício rende +1 ponto extra, uma vez por exercício a cada dia. Assim, só aumentar repetições com carga muito leve não faz o nível subir. Em exercícios com o peso do corpo (flexão, barra fixa, prancha…), o app usa automaticamente uma fração do peso informado no seu Perfil como carga e soma qualquer carga extra digitada. Sem carga informada, a série vale 0,5.</p>
- <p>Pontos para cada nível: ${LV.slice(1)
-   .map((v, i) => `${i + 1} ${v.n} (${v.m}+)`)
-   .join(' · ')}. Desmarcar uma série devolve os pontos dela.</p>
- <p>A evolução fica salva neste aparelho e continua mesmo ao gerar outro treino ou limpar as marcações. Cardio não pontua. Exercícios que você adiciona contam para o grupo muscular indicado no próprio exercício (o app sugere um pelo nome e você pode trocar); sem grupo definido, não pontuam. Músculos auxiliares não são contados. Essa escala é uma estimativa de apoio, não uma medida científica de força ou massa.</p></details></div>
- <button data-act="evoReset">${evoArm ? 'Toque de novo para zerar tudo' : 'Zerar evolução'}</button>`;
-}
 // Guarda quais "gavetas" (<details>) estão abertas, para não fecharem quando a tela é redesenhada.
 let od = {};
 document.addEventListener(
@@ -1572,204 +1386,669 @@ const newEx = (v) => {
 const custSel = (x, di, i) =>
   GRP[x.n]
     ? ''
-    : `<select data-f="gm" data-d="${di}" data-i="${i}" aria-label="Grupo muscular" style="width:auto;padding:3px 6px">${opts(GM_OPT, gmOf(x))}</select>`;
-// PÁGINA TREINO: dias em "gaveta", exercícios, séries e botões de ordenar.
+    : `<select data-f="gm" data-d="${di}" data-i="${i}" aria-label="Grupo muscular de ${esc(x.n)}" class="gsel">${opts(GM_OPT, gmOf(x))}</select>`;
+
+// ===== 4. AS PÁGINAS =========================================================
+// Cada função abaixo devolve o HTML de uma página, montado a partir de `S`:
+//   vH = Hoje   vT = Treino   vF = modo treino (foco)   vN = Nutrição (comida e água)
+//   vPr = Progresso   vP = Perfil   vPl = Ajustar plano   vO = configuração inicial (onboarding)
+// O "v" vem de "view" (visão).
+
+// ----- Objetivo único: treino e dieta -----
+// Cada objetivo de treino corresponde a um objetivo de dieta. Mudar o objetivo do treino
+// (no onboarding ou em Ajustar plano) atualiza a dieta junto, para as metas não se contradizerem.
+const G2D = {
+  hipertrofia: 'ganhar',
+  forca: 'manter',
+  emagrecimento: 'perder',
+  resistencia: 'manter',
+};
+const D2N = { perder: 'Perder gordura', manter: 'Manter peso', ganhar: 'Ganhar massa' };
+// Aplica o objetivo de treino também à dieta.
+const alignGoal = () => {
+  S.profile.obj = G2D[S.wp.goal];
+  S.profile.objOk = false;
+};
+// Há um plano e a dieta está com um objetivo diferente do treino, sem o usuário ter confirmado que quer assim?
+const goalMismatch = () =>
+  S.plan.length > 0 && !S.profile.objOk && S.profile.obj !== G2D[S.wp.goal];
+
+// ----- Pequenas ferramentas de tela -----
+const today = () => ymd(new Date());
+// Anel de progresso (SVG): v = valor, m = meta, col = cor, sz = tamanho em px.
+const ring = (v, m, col, sz = 84, sw = 9) => {
+  const r = (sz - sw) / 2,
+    C = 2 * Math.PI * r,
+    p = Math.min(1, m > 0 ? v / m : 0),
+    h = sz / 2;
+  return `<svg viewBox="0 0 ${sz} ${sz}" width="${sz}" height="${sz}" aria-hidden="true"><circle cx="${h}" cy="${h}" r="${r}" fill="none" stroke="var(--sk)" stroke-width="${sw}"/>${p > 0 ? `<circle cx="${h}" cy="${h}" r="${r}" fill="none" stroke="${col}" stroke-width="${sw}" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - p)}" transform="rotate(-90 ${h} ${h})"/>` : ''}</svg>`;
+};
+// Ícones de traço (menu, avatar e botões). Desenhados em SVG para ficarem iguais em todo aparelho.
+const ico = (d, s = 24) =>
+  `<svg viewBox="0 0 24 24" width="${s}" height="${s}" class="ic" aria-hidden="true">${d}</svg>`;
+const IC = {
+  user: '<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c1.2-3.8 4-5.6 7.5-5.6s6.3 1.8 7.5 5.6"/>',
+  back: '<path d="M15 5l-7 7 7 7"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  up: '<path d="M6 15l6-6 6 6"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12h10l1-12M9 7V4h6v3"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+};
+// Limpa o prefixo "Dia A · " do nome do dia (o app mostra a letra separada).
+const dayLetter = (d, i) => (d.name.match(/^Dia ([A-H])/) || [, 'ABCDEFGH'[i]])[1];
+const dayTitle = (d) => d.name.replace(/^Dia [A-H] · /, '');
+// Totais de um dia de treino: séries planejadas, séries feitas e duração estimada (min).
+const daySets = (d) => d.items.reduce((a, x) => a + (+x.s || 0), 0);
+const doneOf = (x) =>
+  Array.from({ length: x.s }, (_, j) => (x.log || [])[j] && x.log[j].d).filter(Boolean).length;
+const dayDone = (d) => d.items.reduce((a, x) => a + doneOf(x), 0);
+const dayEst = (d) =>
+  Math.round(
+    6 +
+      d.items.reduce(
+        (a, x) => a + (isC(x) ? parseInt(x.r) || 15 : x.s * (0.75 + (+x.rest || 0) / 60)),
+        0
+      )
+  );
+// Próximo dia do plano (S.cur avança quando um treino é finalizado).
+const curDay = () => (S.plan.length ? Math.min(S.cur || 0, S.plan.length - 1) : -1);
+// Houve treino nesta data? (sessão finalizada ou séries pontuadas)
+const trainedOn = (dt) =>
+  S.sess.some((s) => s.dt === dt) || Object.values(S.dd[dt] || {}).some((v) => v > 0);
+// Datas da semana atual, de segunda a domingo.
+const weekDates = () => {
+  const n = new Date(),
+    dow = (n.getDay() + 6) % 7;
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(n);
+    d.setDate(n.getDate() - dow + i);
+    return ymd(d);
+  });
+};
+// Quanto de água já deveria ter sido bebido até agora (ritmo do dia acordado).
+const paceMl = (c) => {
+  const n = new Date();
+  return Math.round((c.agua * paceF(n.getHours() + n.getMinutes() / 60)) / 50) * 50;
+};
+const waterOf = (dt) => (S.water[dt] || []).reduce((a, e) => a + e.ml, 0);
+// Frase de ritmo da água (sem julgamento): diz quanto falta e como resolver.
+const paceTxt = (ml, exp) => {
+  if (ml >= exp) return 'No ritmo do dia.';
+  const n = Math.ceil((exp - ml) / 250);
+  return `${exp - ml} ml atrás do ritmo · ${n} copo${n > 1 ? 's' : ''} de 250 ml resolve${n > 1 ? 'm' : ''}.`;
+};
+const fmtL = (ml) => (ml / 1000).toFixed(2).replace('.', ',') + ' L';
+const dateBR = (dt) =>
+  new Date(dt + 'T12:00:00').toLocaleDateString('pt-BR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+  });
+
+// ===== PÁGINA HOJE ===========================================================
+// Responde "o que eu faço agora?": o treino do dia, a semana, as metas do dia e um próximo passo.
+function vH() {
+  const c = calc(),
+    td = today(),
+    t = sum(S.diet[td] || []),
+    ml = waterOf(td),
+    exp = paceMl(c);
+  let h = '';
+  if (!S.plan.length) {
+    h += `<div class="card hero">
+<span class="k">Comece por aqui</span><h3>Monte seu plano em 1 minuto</h3>
+<p>Quatro perguntas rápidas e o app monta a semana de treino e as metas de comida e água.</p>
+<button class="pri big" data-act="onb">Montar meu plano</button></div>`;
+  } else {
+    const di = curDay(),
+      d = S.plan[di],
+      dn = dayDone(d),
+      ts = daySets(d),
+      last = S.sess.filter((s) => s.dt === td).pop();
+    if (last && !dn) {
+      h += `<div class="card hero">
+<span class="k">Treino de hoje concluído</span><h3>${esc(last.name)}</h3>
+<p>${last.sets} séries · ${last.min} min${last.vol ? ` · ${Math.round(last.vol).toLocaleString('pt-BR')} kg levantados` : ''}${last.pr ? ` · ${last.pr} recorde${last.pr > 1 ? 's' : ''}` : ''}</p>
+<p class="nx">Próximo: <b>Dia ${dayLetter(d, di)} · ${esc(dayTitle(d))}</b></p>
+<button class="ghost-inv" data-act="foStart" data-d="${di}">Treinar mesmo assim</button></div>`;
+    } else {
+      h += `<div class="card hero">
+<span class="k">${dn ? 'Treino em andamento' : 'Treino de hoje'} · Dia ${dayLetter(d, di)}</span>
+<h3>${esc(dayTitle(d))}</h3>
+<p>${d.items.length} exercício${d.items.length === 1 ? '' : 's'} · ~${dayEst(d)} min · ${GOALS[S.wp.goal][1]} × ${GOALS[S.wp.goal][2]}</p>
+${dn ? `<div class="bar inv"><i style="width:${(dn / ts) * 100}%"></i></div><p class="sm">${dn} de ${ts} séries</p>` : ''}
+<button class="pri big" data-act="foStart" data-d="${di}"${d.items.length ? '' : ' disabled'}>${dn ? 'Continuar treino' : 'Começar treino'}</button></div>`;
+    }
+  }
+  // Semana: um círculo por dia (✓ = treinou).
+  const wd = weekDates(),
+    nT = wd.filter(trainedOn).length;
+  h += `<div class="card"><div class="week">${wd
+    .map((dt, i) => {
+      const on = trainedOn(dt),
+        isT = dt === td;
+      return `<div><i class="${on ? 'on' : ''}${isT ? ' td' : ''}" aria-label="${dateBR(dt)}${on ? ', treinou' : ''}">${on ? ico(IC.check, 16) : ''}</i>${'STQQSSD'[i]}</div>`;
+    })
+    .join('')}</div>
+<p class="sub sm">${nT} de ${S.wp.days} treinos nesta semana${nT >= S.wp.days ? ' · semana completa' : ''}.</p></div>`;
+  // Aviso de objetivos divergentes (usuários que já tinham dados antes da versão 2).
+  if (goalMismatch())
+    h += `<div class="card warn">
+<b>Seu treino e sua dieta estão com objetivos diferentes</b>
+<p>Treino: <b>${GOALS[S.wp.goal][0]}</b>. Dieta: <b>${D2N[S.profile.obj]}</b> (${c.kcal} kcal). Para ${GOALS[S.wp.goal][0].toLowerCase()}, o mais comum é <b>${D2N[G2D[S.wp.goal]].toLowerCase()}</b>.</p>
+<div class="row"><button class="pri" data-act="alignGoal">Usar ${D2N[G2D[S.wp.goal]].toLowerCase()}</button><button data-act="keepGoal">Manter assim</button></div></div>`;
+  // Anéis do dia. O de água é um botão: cada toque registra 250 ml.
+  h += `<div class="card"><div class="rings">
+<div class="rg">${ring(t.k, c.kcal, 'var(--ac)')}<b>${Math.round(t.k)}</b><span>de ${c.kcal} kcal</span></div>
+<div class="rg">${ring(t.p, c.prot, 'var(--p)')}<b>${Math.round(t.p)} g</b><span>de ${c.prot} g proteína</span></div>
+<button class="rg" data-act="addWT" data-v="250" aria-label="Registrar 250 ml de água">${ring(ml, c.agua, 'var(--w)')}<b>${fmtL(ml)}</b><span>toque: +250 ml</span></button>
+</div></div>`;
+  // Próximo passo: usa as metas e o cardápio para sugerir uma ação concreta.
+  const tips = [],
+    mu = S.menu[td],
+    now = new Date().getHours() * 60 + new Date().getMinutes();
+  if (t.p < c.prot) {
+    const nm = mu && mu.meals.find((m) => !m.ids && mn(m.time) >= now - 30);
+    tips.push(
+      nm
+        ? `Faltam <b>${Math.round(c.prot - t.p)} g de proteína</b>. ${esc(nm.name)} das ${nm.time} cobre ${Math.round(sum(nm.items).p)} g.`
+        : `Faltam <b>${Math.round(c.prot - t.p)} g de proteína</b>. Exemplo: 170 g de iogurte grego + 2 ovos ≈ 30 g.`
+    );
+  } else tips.push('Meta de proteína do dia atingida.');
+  tips.push(`<span class="w">Água: ${paceTxt(ml, exp)}</span>`);
+  h += `<div class="card"><span class="k">Próximo passo</span>${tips.map((x) => `<p class="tip">${x}</p>`).join('')}
+${mu ? '' : '<button class="sm" data-act="goNutri">Gerar o cardápio de hoje</button>'}</div>`;
+  return h;
+}
+
+// ===== MODO TREINO (FOCO) ====================================================
+// fo = treino aberto: { di = dia, i = exercício } ou { sum = resumo do treino finalizado }.
+// rest = descanso em andamento: { end = horário de término (ms), max = duração (s) }.
+let fo = null,
+  rest = null,
+  restT = 0;
+// Valor sugerido para uma série que ainda não tem número: o da série anterior desta sessão,
+// senão o da última vez que o exercício foi feito (S.last), senão o começo da faixa da meta.
+const setDef = (x, j) => {
+  const l = x.log || [];
+  for (let k = j - 1; k >= 0; k--)
+    if (l[k] && l[k].r !== undefined && l[k].r !== '') return { r: l[k].r, w: l[k].w ?? '' };
+  const L = S.last[x.n];
+  if (L) return { r: L.r, w: L.w ?? '' };
+  return { r: parseInt(x.r) || (isC(x) ? 20 : 10), w: '' };
+};
+const setVal = (x, j, k) => {
+  const g = (x.log || [])[j] || {};
+  return g[k] !== undefined && g[k] !== '' ? g[k] : setDef(x, j)[k];
+};
+// Passo dos botões ± : repetições de 1 em 1; carga de 2,5 kg (1 kg abaixo de 20 kg); distância de 0,5 km.
+const stepOf = (x, k, v) => (k === 'r' ? 1 : isC(x) ? 0.5 : +v >= 20 ? 2.5 : 1);
+// "Última vez" de um exercício, em texto.
+const lastTxt = (x) => {
+  const L = (fo && fo.prev ? fo.prev : S.last)[x.n];
+  if (!L) return '';
+  if (isC(x)) return `${L.r} min${L.w ? ' · ' + L.w + ' km' : ''}`;
+  return `${L.r} × ${L.w ? L.w + ' kg' : 'peso do corpo'}`;
+};
+function startRest(sec) {
+  stopRest();
+  if (!(sec > 0)) return;
+  rest = { end: Date.now() + sec * 1000, max: sec };
+  restT = setInterval(restTick, 250);
+}
+function stopRest() {
+  clearInterval(restT);
+  rest = null;
+}
+// Atualiza só o relógio (sem redesenhar a tela toda). No fim, vibra e some.
+function restTick() {
+  if (!rest) return;
+  const left = Math.max(0, Math.ceil((rest.end - Date.now()) / 1000)),
+    c = $('#rclock'),
+    b = $('#rbar');
+  if (c) c.textContent = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
+  if (b) b.style.width = (left / rest.max) * 100 + '%';
+  if (left <= 0) {
+    stopRest();
+    try {
+      navigator.vibrate && navigator.vibrate([180, 80, 180]);
+    } catch (e) {}
+    render();
+  }
+}
+// Linha de uma série no modo treino: número, repetições (ou minutos), carga (ou km) e botão de concluir.
+const fSet = (x, j, cur) => {
+  const g = (x.log || [])[j] || {},
+    c = isC(x),
+    dist = isDist(x),
+    a = `data-j="${j}"`,
+    r = setVal(x, j, 'r'),
+    w = setVal(x, j, 'w'),
+    step = (k, v, lab, unit, ph) =>
+      `<div class="step"><button data-act="stp" ${a} data-k="${k}" data-dv="-1" aria-label="Diminuir ${lab}">−</button><input type="number" inputmode="decimal" min="0" step="any" data-f="fs" ${a} data-k="${k}" value="${v}" placeholder="${ph}" aria-label="${lab} da série ${j + 1}"><button data-act="stp" ${a} data-k="${k}" data-dv="1" aria-label="Aumentar ${lab}">+</button><small>${unit}</small></div>`;
+  return `<div class="fset${g.d ? ' ok' : ''}${cur ? ' cur' : ''}">
+<span class="idx">${j + 1}</span>
+${step('r', r, c ? 'Minutos' : 'Repetições', c ? 'min' : 'reps', '0')}
+${c && !dist ? '<span></span>' : step('w', w, c ? 'Distância' : 'Carga', c ? 'km' : bwFrac(x) ? 'kg extra' : 'kg', c ? 'km' : bwFrac(x) ? '0' : '—')}
+<button class="chk" data-act="tick" ${a} aria-pressed="${!!g.d}" aria-label="Série ${j + 1} ${g.d ? 'feita, toque para desmarcar' : 'feita'}">${ico(IC.check, 22)}</button>
+${g.d && g.pr ? '<span class="tag pr">Recorde</span>' : g.d && g.xp === 0 && !c && (+g.w || bwFrac(x)) ? '<span class="tag lt">Carga leve: não conta para o nível</span>' : ''}</div>`;
+};
+function vF() {
+  // Resumo depois de finalizar.
+  if (fo.sum) {
+    const s = fo.sum;
+    return `<div class="focus"><div class="fo-top"></div><div class="fo-body sum">
+<span class="k">Treino finalizado</span><h2>${esc(dayTitle(s))}</h2>
+<div class="stats"><div><b>${s.sets}</b><span>séries</span></div><div><b>${s.min} min</b><span>duração</span></div>
+<div><b>${Math.round(s.vol).toLocaleString('pt-BR')} kg</b><span>volume (reps × carga)</span></div><div><b>${s.pr}</b><span>recorde${s.pr === 1 ? '' : 's'}</span></div></div>
+${s.prs.length ? `<div class="card"><span class="k">Recordes de hoje</span>${s.prs.map((n) => `<div class="li"><span>${esc(n)}</span><span class="tag pr">Recorde</span></div>`).join('')}</div>` : ''}
+<p class="sub">Próximo treino: <b>${esc(s.next)}</b>. Suas cargas de hoje viram a referência da próxima vez.</p></div>
+<div class="fo-foot"><button class="pri big" data-act="foDone">Concluir</button></div></div>`;
+  }
+  const d = S.plan[fo.di],
+    n = d.items.length,
+    x = d.items[fo.i],
+    l = x.log || [],
+    ci = Array.from({ length: x.s }, (_, j) => j).find((j) => !(l[j] && l[j].d)),
+    dn = dayDone(d),
+    ts = daySets(d),
+    lt = lastTxt(x),
+    bw = !isC(x) && bwFrac(x) ? Math.round(bwLoad(x) * 10) / 10 : 0,
+    nxt = d.items[fo.i + 1];
+  let foot;
+  if (ci !== undefined)
+    foot = `<button class="pri big" data-act="tick" data-j="${ci}">Concluir série ${ci + 1} de ${x.s}</button>`;
+  else if (nxt) foot = `<button class="pri big" data-act="foGo" data-v="1">Próximo exercício</button>`;
+  else foot = `<button class="pri big" data-act="foEnd">Finalizar treino</button>`;
+  return `<div class="focus" role="region" aria-label="Modo treino">
+<div class="fo-top"><button class="ib" data-act="foClose" aria-label="Sair do modo treino (o progresso fica salvo)">${ico(IC.close)}</button>
+<div class="bar grow" role="progressbar" aria-valuenow="${dn}" aria-valuemax="${ts}" aria-label="Séries feitas no treino"><i style="width:${ts ? (dn / ts) * 100 : 0}%"></i></div>
+<span class="sub sm num">${dn}/${ts}</span></div>
+<div class="fo-body">
+<span class="k">Exercício ${fo.i + 1} de ${n} · ${esc(dayTitle(d))}</span>
+<h2 class="ex-t">${esc(x.n)}</h2>
+<div class="pills"><span class="pill">Meta ${x.s} × ${esc(x.r)}</span>${x.rest ? `<span class="pill">Descanso ${x.rest} s</span>` : ''}${lt ? `<span class="pill acc">Última vez: ${esc(lt)}</span>` : ''}</div>
+${bw ? `<p class="sub sm">Peso do corpo conta como ≈ ${bw} kg (${+S.profile.peso || 70} kg no Perfil). Use o campo de kg só para carga extra.</p>` : ''}
+<div class="fhead"><span>Série</span><span>${isC(x) ? 'Tempo' : 'Repetições'}</span><span>${isC(x) ? (isDist(x) ? 'Distância' : '') : 'Carga'}</span><span></span></div>
+<div class="fsets">${Array.from({ length: x.s }, (_, j) => fSet(x, j, j === ci)).join('')}</div>
+${DESC[x.n] ? `<details class="how" data-od="how"${od.how ? ' open' : ''}><summary>Como fazer</summary><p>${esc(DESC[x.n])}</p></details>` : ''}
+<div class="fnav"><button data-act="foGo" data-v="-1"${fo.i ? '' : ' disabled'}>‹ Anterior</button>${nxt ? `<span class="sub sm">A seguir: <b>${esc(nxt.n)}</b></span>` : '<span class="sub sm">Último exercício</span>'}<button data-act="foGo" data-v="1"${nxt ? '' : ' disabled'}>Próximo ›</button></div>
+<button class="lnk" data-act="foEnd">Finalizar treino agora</button>
+</div>
+<div class="fo-foot">${foot}</div>
+${rest ? vRest() : ''}</div>`;
+}
+function vRest() {
+  const left = Math.max(0, Math.ceil((rest.end - Date.now()) / 1000));
+  return `<div class="rest" role="timer" aria-label="Descanso">
+<div class="row-c"><div><span class="k">Descanso</span><div class="clock num" id="rclock">${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}</div></div>
+<div class="bar inv grow"><i id="rbar" style="width:${(left / rest.max) * 100}%"></i></div></div>
+<div class="row"><button class="ghost-inv" data-act="restAdd">+15 s</button><button class="pri" data-act="restSkip">Pular descanso</button></div></div>`;
+}
+// Fecha o treino: guarda o resumo no histórico, limpa as marcações do dia e avança para o próximo dia.
+function finishWorkout() {
+  stopRest();
+  const di = fo.di,
+    d = S.plan[di];
+  let sets = 0,
+    vol = 0;
+  const prs = [];
+  d.items.forEach((x) => {
+    (x.log || []).forEach((g, j) => {
+      if (!g || !g.d || j >= x.s) return;
+      sets++;
+      if (!isC(x)) vol += (+g.r || 0) * ((+g.w || 0) + bwLoad(x));
+      if (g.pr && !prs.includes(x.n)) prs.push(x.n);
+    });
+    x.log = [];
+  });
+  const min = S.st && S.st.di === di ? Math.max(1, Math.round((Date.now() - S.st.t) / 6e4)) : dayEst(d);
+  S.cur = (di + 1) % S.plan.length;
+  const nx = S.plan[S.cur],
+    rec = { dt: today(), di, name: d.name, sets, vol: Math.round(vol), pr: prs.length, min };
+  S.sess.push(rec);
+  S.sess = S.sess.slice(-60);
+  S.st = null;
+  save();
+  fo = { sum: { ...rec, prs, next: `Dia ${dayLetter(nx, S.cur)} · ${dayTitle(nx)}` } };
+}
+
+// ===== PÁGINA TREINO =========================================================
+// A semana do plano, com "Começar" em cada dia. Editar fica separado de executar:
+// o botão "Editar" abre a gaveta de edição só daquele dia.
+let ed = -1, // dia aberto para edição (-1 = nenhum)
+  arm = ''; // ação destrutiva esperando o segundo toque (ex.: 'clrPlan', 'delDay2')
 function vT() {
-  const w = S.wp;
-  // h = HTML da página, montado por partes (a cabeça aqui e, abaixo, um bloco por dia de treino).
-  let h = `<h2>Treino</h2>
-<p class="sub">Gere uma sugestão pelo seu objetivo ou monte o seu. Tudo pode ser editado depois.</p>
- <div class="card">
-<div class="row">
- <div style="flex:3 1 220px"><b>${GOALS[w.goal][0]}</b> · ${w.days} dias por semana<br><small class="sub">${STR[w.strat] ? STR[w.strat].n : 'Estratégia a definir'}</small></div>
- 
- </div>
- <div class="row" style="margin-top:10px"><button data-act="goHome">Mudar objetivo e estratégia</button><button data-act="goEvo">Ver evolução muscular</button><button data-act="addDay">+ Montar do zero</button></div></div>
- <datalist id="exl">${EX.map((e) => `<option value="${esc(e[0])}">`).join('')}</datalist>`;
+  const w = S.wp,
+    g = GOALS[w.goal];
+  let h = `<div class="card">
+<span class="k">Plano atual</span>
+<h3>${g[0]} · ${w.days} dias por semana</h3>
+<p class="sub sm">${STR[w.strat] ? STR[w.strat].n : 'Montado por você'} · ${g[1]} séries de ${g[2]}, descanso de ${g[3]} s</p>
+<a class="btn" href="#plano">Ajustar plano</a></div>
+<datalist id="exl">${EX.map((e) => `<option value="${esc(e[0])}">`).join('')}</datalist>`;
   if (!S.plan.length)
     return (
       h +
-      '<div class="empty">Nenhum treino ainda. Vá ao Início, escolha objetivo, dias e estratégia e toque em “Gerar treino”.</div>'
+      `<div class="card empty"><p>Você ainda não tem um plano de treino.</p><div class="row"><button class="pri" data-act="onb">Montar meu plano</button><button data-act="addDay">Montar do zero</button></div></div>`
     );
+  const cd = curDay(),
+    wk = weekDates();
+  h += `<div class="card"><span class="k">Sua semana</span>`;
   S.plan.forEach((d, di) => {
-    const dn = d.items.filter(exDone).length;
-    h += `<details class="card day" data-od="d${di}"${(od['d' + di] === undefined ? di === 0 : od['d' + di]) ? ' open' : ''}>
-<summary><span class="dn">${esc(d.name)}</span><span class="pill">${dn}/${d.items.length}</span><button class="x" data-act="mvDay" data-d="${di}" data-dir="-1" title="Mover dia para cima" aria-label="Mover dia para cima"${di === 0 ? ' disabled' : ''}>▲</button><button class="x" data-act="mvDay" data-d="${di}" data-dir="1" title="Mover dia para baixo" aria-label="Mover dia para baixo"${di === S.plan.length - 1 ? ' disabled' : ''}>▼</button></summary>
-<div class="row" style="margin:8px 0;align-items:center"><input data-f="dn" data-d="${di}" value="${esc(d.name)}" aria-label="Nome do dia"><button class="x" data-act="delDay" data-d="${di}" title="Remover dia" style="flex:0 0 auto">✕</button></div>`;
-    d.items.forEach((x, i) => {
-      h += `<div class="ex${exDone(x) ? ' done' : ''}"><span class="nm">${esc(x.n)}${
-        DESC[x.n]
-          ? `<details data-od="e${di}-${i}"${od['e' + di + '-' + i] ? ' open' : ''}>
-<summary>Como fazer</summary>${esc(DESC[x.n])}</details>`
-          : ''
-      }</span><button class="x" data-act="delEx" data-d="${di}" data-i="${i}" title="Remover">✕</button>
-   <div class="cfg">Meta:<input type="number" min="1" data-f="ex" data-k="s" data-d="${di}" data-i="${i}" value="${x.s}" aria-label="Séries">séries ×<input class="r" data-f="ex" data-k="r" data-d="${di}" data-i="${i}" value="${esc(x.r)}" aria-label="Repetições">desc.<input type="number" min="0" step="5" data-f="ex" data-k="rest" data-d="${di}" data-i="${i}" value="${x.rest}" aria-label="Descanso em segundos">s${custSel(x, di, i)}</div>${setRows(x, di, i)}</div>`;
-    });
-    h += `<div class="row" style="margin-top:8px"><input id="nx${di}" list="exl" placeholder="Adicionar exercício (escolha ou digite)" style="flex:3 1 160px"><button data-act="addEx" data-d="${di}" style="flex:0 0 auto">Adicionar</button></div></details>`;
+    const dn = dayDone(d),
+      ts = daySets(d),
+      doneWk = S.sess.some((s) => s.di === di && wk.includes(s.dt));
+    h += `<div class="dayrow${doneWk ? ' dw' : ''}">
+<span class="lt">${doneWk ? ico(IC.check, 16) : dayLetter(d, di)}</span>
+<div class="grow"><b>${esc(dayTitle(d))}</b>${di === cd ? ' <span class="pill">Próximo</span>' : ''}
+<div class="sub sm">${d.items.length} exercício${d.items.length === 1 ? '' : 's'} · ~${dayEst(d)} min${dn ? ` · ${dn}/${ts} séries feitas` : ''}</div></div>
+<button class="sm${di === cd ? ' pri' : ''}" data-act="foStart" data-d="${di}"${d.items.length ? '' : ' disabled'}>${dn ? 'Continuar' : 'Começar'}</button>
+<button class="ib" data-act="edDay" data-d="${di}" aria-expanded="${ed === di}" aria-label="Editar ${esc(d.name)}">${ed === di ? ico(IC.up) : '<span class="dots">•••</span>'}</button></div>`;
+    if (ed === di) h += edPanel(d, di);
   });
-  return (
-    h +
-    `<div class="row"><button data-act="addDay">+ Novo dia</button><button data-act="clrMarks">Limpar marcações</button><button data-act="clrPlan">Apagar treino</button></div>`
-  );
+  h += `<div class="row" style="margin-top:12px"><button data-act="addDay">+ Novo dia</button><button data-act="clrMarks">Limpar séries marcadas</button><button class="${arm === 'clrPlan' ? 'danger' : ''}" data-act="clrPlan">${arm === 'clrPlan' ? 'Toque de novo para apagar' : 'Apagar plano'}</button></div></div>`;
+  // Histórico das últimas sessões finalizadas.
+  const hs = S.sess.slice(-5).reverse();
+  if (hs.length)
+    h += `<div class="card"><span class="k">Treinos recentes</span>${hs
+      .map(
+        (s) =>
+          `<div class="li"><span><b>${esc(dayTitle(s))}</b><br><small>${dateBR(s.dt)}</small></span><small class="num">${s.sets} séries · ${s.min} min${s.pr ? ` · ${s.pr} recorde${s.pr > 1 ? 's' : ''}` : ''}</small></div>`
+      )
+      .join('')}</div>`;
+  return h;
+}
+// Gaveta de edição de um dia: nome, ordem, exercícios (meta, grupo, remover) e adicionar exercício.
+function edPanel(d, di) {
+  return `<div class="edit">
+<div class="row-c"><input data-f="dn" data-d="${di}" value="${esc(d.name)}" aria-label="Nome do dia">
+<button class="ib" data-act="mvDay" data-d="${di}" data-dir="-1" aria-label="Mover dia para cima"${di === 0 ? ' disabled' : ''}>${ico(IC.up)}</button>
+<button class="ib" data-act="mvDay" data-d="${di}" data-dir="1" aria-label="Mover dia para baixo"${di === S.plan.length - 1 ? ' disabled' : ''}>${ico(IC.down)}</button></div>
+${d.items
+  .map(
+    (x, i) => `<div class="exe">
+<div class="row-c"><b class="grow">${esc(x.n)}</b>${custSel(x, di, i)}<button class="ib" data-act="delEx" data-d="${di}" data-i="${i}" aria-label="Remover ${esc(x.n)}">${ico(IC.trash, 20)}</button></div>
+<div class="cfg"><label>Séries<input type="number" min="1" data-f="ex" data-k="s" data-d="${di}" data-i="${i}" value="${x.s}"></label>
+<label>Repetições<input class="r" data-f="ex" data-k="r" data-d="${di}" data-i="${i}" value="${esc(x.r)}"></label>
+<label>Descanso (s)<input type="number" min="0" step="5" data-f="ex" data-k="rest" data-d="${di}" data-i="${i}" value="${x.rest}"></label></div></div>`
+  )
+  .join('')}
+<div class="row-c"><input id="nx${di}" list="exl" placeholder="Adicionar exercício (escolha ou digite)"><button data-act="addEx" data-d="${di}">Adicionar</button></div>
+<div class="row"><button class="${arm === 'delDay' + di ? 'danger' : ''}" data-act="delDay" data-d="${di}">${arm === 'delDay' + di ? 'Toque de novo para remover o dia' : 'Remover este dia'}</button><button class="pri" data-act="edDay" data-d="${di}">Pronto</button></div></div>`;
 }
 
-// Barra de data (anterior, calendário, próximo) usada na Dieta e na Água.
+
+// ===== PÁGINA NUTRIÇÃO =======================================================
+// Comida e água na mesma página, separadas por um seletor. A data vale para as duas.
+let nseg = 'comida';
+function vN() {
+  return `${dateBar()}<div class="seg" role="group" aria-label="Seção">${[
+    ['comida', 'Comida'],
+    ['agua', 'Água'],
+  ]
+    .map(([k, l]) => `<button data-act="nseg" data-v="${k}" aria-pressed="${nseg === k}">${l}</button>`)
+    .join('')}</div>${nseg === 'agua' ? vA() : vD()}`;
+}
+// Barra de data (anterior, calendário, próximo).
 function dateBar() {
-  return `<div class="datebar"><button data-act="prevD" aria-label="Dia anterior">‹</button><input type="date" data-f="date" value="${date}"><button data-act="nextD" aria-label="Próximo dia">›</button></div>`;
+  return `<div class="datebar"><button class="ib" data-act="prevD" aria-label="Dia anterior">‹</button><input type="date" data-f="date" value="${date}" aria-label="Data"><button class="ib" data-act="nextD" aria-label="Próximo dia">›</button>${date === today() ? '' : '<button class="sm" data-act="toToday">Hoje</button>'}</div>`;
 }
-
-// PÁGINA DIETA: resumo de calorias e macros do dia, plano de refeições, adicionar alimento e lista consumida.
+// Alimentos usados recentemente (para registrar de novo com um toque), com valores por 100 g.
+function recentFoods() {
+  const out = new Map();
+  Object.keys(S.diet)
+    .sort()
+    .reverse()
+    .forEach((dt) =>
+      (S.diet[dt] || [])
+        .slice()
+        .reverse()
+        .forEach((e) => {
+          if (out.size < 8 && !out.has(e.name) && e.g > 0) {
+            const r = 100 / e.g;
+            out.set(e.name, [e.name, e.k * r, e.p * r, e.c * r, e.f * r]);
+          }
+        })
+    );
+  return out;
+}
+// COMIDA: resumo do dia, cardápio sugerido, registro de alimento e lista consumida.
 function vD() {
-  // c = metas; L = alimentos consumidos no dia; t = totais consumidos;
-  // pc, cc, fc = % das calorias vindas de proteína, carboidrato e gordura.
+  // c = metas; L = alimentos do dia; t = totais; rem = calorias restantes.
   const c = calc(),
     L = S.diet[date] || [],
     t = sum(L),
-    pc = t.k ? ((t.p * 4) / t.k) * 100 : 0,
-    cc = t.k ? ((t.c * 4) / t.k) * 100 : 0,
-    fc = t.k ? ((t.f * 9) / t.k) * 100 : 0;
-  // rem = calorias restantes; notes = mensagens de análise mostradas abaixo das barras.
-  const rem = c.kcal - t.k,
+    rem = c.kcal - t.k,
     notes = [];
-  if (!L.length) notes.push('Registre sua primeira refeição para ver a análise do dia.');
-  else {
-    notes.push(
-      rem >= 0
-        ? `Restam ${Math.round(rem)} kcal para a meta do dia.`
-        : `Você passou ${Math.round(-rem)} kcal da meta.`
-    );
-    if (t.p < c.prot * 0.8)
-      notes.push(`Proteína abaixo da meta: faltam ${Math.round(c.prot - t.p)} g.`);
+  if (L.length) {
+    if (t.p < c.prot * 0.8) notes.push(`Proteína: faltam ${Math.round(c.prot - t.p)} g.`);
     else if (t.p >= c.prot) notes.push('Meta de proteína atingida.');
-    if (t.f > c.fat * 1.2)
-      notes.push('Gordura acima do planejado; ajuste porções de óleos e frituras.');
+    if (t.f > c.fat * 1.2) notes.push('Gordura acima do planejado; ajuste porções de óleos e frituras.');
     if (t.c > c.carb * 1.2) notes.push('Carboidratos acima da meta do dia.');
   }
-  let h = `<h2>Dieta</h2>
+  const rf = recentFoods();
+  let h = `<div class="card">
+<div class="row-c"><div class="grow"><b class="big num">${Math.round(Math.abs(rem))}</b><div class="sub sm">${rem >= 0 ? 'kcal restantes' : 'kcal acima da meta'} · ${Math.round(t.k)} de ${c.kcal} consumidas</div></div>${ring(t.k, c.kcal, rem < 0 ? 'var(--bad)' : 'var(--ac)', 72, 8)}</div>
+${[
+  ['Proteína', t.p, c.prot, 'var(--p)'],
+  ['Carboidratos', t.c, c.carb, 'var(--c)'],
+  ['Gorduras', t.f, c.fat, 'var(--f)'],
+]
+  .map(
+    ([n, v, m, col]) =>
+      `<div class="mac"><div class="t"><span>${n}</span><span class="num">${Math.round(v)} / ${m} g</span></div>${bar(v, m, col)}</div>`
+  )
+  .join('')}
+${L.length ? notes.map((n) => `<p class="msg">${esc(n)}</p>`).join('') : '<p class="msg sub">Registre a primeira refeição para ver a análise do dia.</p>'}</div>
+${mealPlan(c)}
 <div class="card">
-<div class="stats">
-<div><b>${Math.round(t.k)}</b><span>kcal consumidas de ${c.kcal}</span></div>
-<div><b>${Math.round(rem)}</b><span>kcal restantes</span></div></div>
- <div style="margin-top:10px">${bar(t.k, c.kcal, rem < 0 ? 'var(--bad)' : 'var(--ac)')}</div>
- ${[
-   ['Proteína', t.p, c.prot, 'var(--p)'],
-   ['Carboidratos', t.c, c.carb, 'var(--c)'],
-   ['Gorduras', t.f, c.fat, 'var(--f)'],
- ]
-   .map(
-     ([n, v, m, col]) => `<div class="mac">
-<div class="t"><span>${n}</span><span>${r1(v)} / ${m} g</span></div>${bar(v, m, col)}</div>`
-   )
-   .join('')}
- <p class="sub" style="margin:8px 0 4px">Distribuição das calorias: proteína ${Math.round(pc)}% · carboidratos ${Math.round(cc)}% · gorduras ${Math.round(fc)}%</p>
- ${notes.map((n) => `<p class="msg">${esc(n)}</p>`).join('')}</div>
- ${mealPlan(c)}<div class="card">
-<h3 style="margin-bottom:8px">Adicionar alimento</h3>
+<h3>Registrar alimento</h3>
 <div class="row">
- <div><label>Refeição</label><select id="meal" data-f="meal">${opts(
-   MEALS.map((m) => [m, m]),
-   lm
- )}</select></div>
- <div><label>Alimento</label><select id="food" data-f="food">${FOODS.map((f, i) => `<option value="${i}">${esc(f[0])}</option>`).join('')}<option value="-1">Outro (informar valores)</option></select></div>
- <div><label>Quantidade (g ou ml)</label><input id="grams" type="number" min="1" value="100"></div></div>
- <div id="cust" class="row" style="display:none;margin-top:8px">
-<div style="flex:2 1 150px"><label>Nome</label><input id="cn"></div>
-<div><label>kcal/100 g</label><input id="ck" type="number" min="0"></div>
-<div><label>Prot. g</label><input id="cp" type="number" min="0"></div>
-<div><label>Carb. g</label><input id="cc" type="number" min="0"></div>
-<div><label>Gord. g</label><input id="cf" type="number" min="0"></div></div>
- <div style="margin-top:10px"><button class="pri" data-act="addFood">Adicionar</button></div></div>`;
+<div><label for="meal">Refeição</label><select id="meal" data-f="meal">${opts(
+    MEALS.map((m) => [m, m]),
+    lm
+  )}</select></div>
+<div style="flex:2 1 200px"><label for="food">Alimento</label><input id="food" list="fl" placeholder="Buscar: arroz, frango, banana…" autocomplete="off"></div>
+<div><label for="grams">Quantidade (g ou ml)</label><input id="grams" type="number" min="1" value="100" inputmode="numeric"></div></div>
+${rf.size ? `<div class="chips"><span class="sub sm">Recentes:</span>${[...rf.keys()].map((n) => `<button class="chip" data-act="pickF" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
+<details data-od="cust"${od.cust ? ' open' : ''}><summary>Alimento fora da lista (informar valores)</summary>
+<div class="row" style="margin-top:8px">
+<div style="flex:2 1 150px"><label for="cn">Nome</label><input id="cn"></div>
+<div><label for="ck">kcal/100 g</label><input id="ck" type="number" min="0"></div>
+<div><label for="cp">Prot. g</label><input id="cp" type="number" min="0"></div>
+<div><label for="cc">Carb. g</label><input id="cc" type="number" min="0"></div>
+<div><label for="cf">Gord. g</label><input id="cf" type="number" min="0"></div></div></details>
+<button class="pri" data-act="addFood" style="margin-top:12px">Adicionar</button>
+<datalist id="fl">${FOODS.map((f) => `<option value="${esc(f[0])}">`).join('')}</datalist></div>`;
   MEALS.forEach((m) => {
     const l = L.filter((e) => e.meal === m);
     if (!l.length) return;
     const s = sum(l);
     h += `<div class="card">
-<div class="row" style="align-items:center">
-<h3>${m}</h3><span class="sub" style="margin:0;text-align:right">${Math.round(s.k)} kcal · P ${r1(s.p)} · C ${r1(s.c)} · G ${r1(s.f)}</span></div>
-  ${l.map((e) => `<div class="li"><span>${esc(e.name)} <small>${e.g} g</small><br><small>${Math.round(e.k)} kcal · P ${r1(e.p)} · C ${r1(e.c)} · G ${r1(e.f)}</small></span><button class="x" data-act="delFood" data-id="${e.id}" title="Remover">✕</button></div>`).join('')}</div>`;
+<div class="row-c"><h3 class="grow">${m}</h3><span class="sub sm num">${Math.round(s.k)} kcal · P ${Math.round(s.p)} · C ${Math.round(s.c)} · G ${Math.round(s.f)}</span></div>
+${l.map((e) => `<div class="li"><span>${esc(e.name)} <small>${e.g} g</small><br><small>${Math.round(e.k)} kcal · P ${r1(e.p)} · C ${r1(e.c)} · G ${r1(e.f)}</small></span><button class="ib" data-act="delFood" data-id="${e.id}" aria-label="Remover ${esc(e.name)}">${ico(IC.trash, 20)}</button></div>`).join('')}</div>`;
   });
   return h;
 }
-
-// PÁGINA ÁGUA: medidor circular, registro rápido, histórico do dia e cartão de meta e lembretes.
+// ÁGUA: medidor, ritmo do dia (sem julgamento), registro rápido, histórico e lembretes.
 function vA() {
-  // c = metas; L = registros do dia; ml = total bebido; pct = fração da meta;
-  // R e C = raio e perímetro do círculo do medidor.
   const c = calc(),
     L = S.water[date] || [],
-    ml = L.reduce((a, e) => a + e.ml, 0),
+    ml = waterOf(date),
     pct = ml / c.agua,
     R = 84,
-    C = 2 * Math.PI * R;
-  // st = [classificação, cor] conforme o percentual atingido.
-  const st =
-    pct >= 1
-      ? ['Meta atingida', 'var(--ok)']
-      : pct >= 0.75
-        ? ['Boa hidratação', 'var(--ok)']
-        : pct >= 0.5
-          ? ['Moderada', 'var(--warn)']
-          : pct >= 0.25
-            ? ['Baixa', 'var(--warn)']
-            : ['Muito baixa', 'var(--bad)'];
-  let pace = '';
-  if (date === ymd(new Date())) {
-    const n = new Date(),
-      hr = n.getHours() + n.getMinutes() / 60,
-      exp = Math.round((c.agua * paceF(hr)) / 50) * 50;
-    pace =
-      ml >= exp
-        ? `Você está no ritmo: até agora o ideal seria cerca de ${exp} ml.`
-        : `Pelo horário, o ideal já seria cerca de ${exp} ml. Faltam ${exp - ml} ml para acompanhar o ritmo.`;
-  }
-  return `<h2>Hidratação</h2>
-<div class="card" style="text-align:center">
-<div class="gauge"><svg viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="${Math.round(pct * 100)}% da meta de água"><circle cx="110" cy="110" r="${R}" fill="none" stroke="var(--bg)" stroke-width="18"/><circle cx="110" cy="110" r="${R}" fill="none" stroke="var(--w)" stroke-width="18" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - Math.min(1, pct))}" transform="rotate(-90 110 110)"/></svg>
- <div class="c"><b>${ml} ml</b><span class="sub" style="margin:0">de ${c.agua} ml (${Math.round(pct * 100)}%)</span></div></div>
- <div style="font:700 20px var(--hd);color:${st[1]}">${st[0]}</div>
-<p class="msg" style="color:var(--mu)">${pace}</p></div>
- <div class="card">
-<h3 style="margin-bottom:8px">Registrar consumo</h3>
+    C = 2 * Math.PI * R,
+    isT = date === today(),
+    exp = isT ? paceMl(c) : 0,
+    st =
+      pct >= 1
+        ? ['Meta atingida', 'ok']
+        : isT
+          ? [ml >= exp ? 'No ritmo do dia' : paceTxt(ml, exp), ml >= exp ? 'ok' : 'warn']
+          : [`${Math.round(pct * 100)}% da meta`, ''];
+  return `<div class="card center">
+<div class="gauge"><svg viewBox="0 0 220 220" width="220" height="220" role="img" aria-label="${Math.round(pct * 100)}% da meta de água"><circle cx="110" cy="110" r="${R}" fill="none" stroke="var(--sk)" stroke-width="18"/>${ml > 0 ? `<circle cx="110" cy="110" r="${R}" fill="none" stroke="var(--w)" stroke-width="18" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C * (1 - Math.min(1, pct))}" transform="rotate(-90 110 110)"/>` : ''}</svg>
+<div class="c"><b class="num">${ml} ml</b><span class="sub sm">de ${c.agua} ml · ${Math.round(pct * 100)}%</span></div></div>
+<p class="stt ${st[1]}">${st[0]}</p>
+${isT && pct < 1 ? `<p class="sub sm">Pelo horário, o ideal até agora seria cerca de ${exp} ml.</p>` : ''}</div>
+<div class="card">
+<h3>Registrar</h3>
 <div class="row">${[150, 250, 350, 500].map((v) => `<button data-act="addW" data-v="${v}">+${v} ml</button>`).join('')}</div>
- <div class="row" style="margin-top:8px"><input id="wc" type="number" min="1" placeholder="Outro valor em ml"><button class="pri" data-act="addWc" style="flex:0 0 auto">Registrar</button></div></div>
- <div class="card">
-<div class="row" style="align-items:center">
-<h3>Registros do dia</h3><button class="sm" data-act="undoW" style="flex:0 0 auto"${L.length ? '' : ' disabled'}>Desfazer último</button></div>
- ${
-   L.length
-     ? L.slice()
-         .reverse()
-         .map(
-           (e) =>
-             `<div class="li"><span>${e.ml} ml <small>às ${e.t}</small></span><button class="x" data-act="delW" data-id="${e.id}" title="Remover">✕</button></div>`
-         )
-         .join('')
-     : '<div class="empty">Nada registrado neste dia.</div>'
- }</div>
- ${wCfg(c)}
- <p class="sub">A meta é calculada pelo seu peso e nível de atividade (perfil). Em dias quentes ou de treino intenso, beba mais.</p>`;
+<div class="row-c" style="margin-top:8px"><input id="wc" type="number" min="1" inputmode="numeric" placeholder="Outro valor em ml" aria-label="Outro valor em ml"><button class="pri" data-act="addWc">Registrar</button></div></div>
+<div class="card">
+<div class="row-c"><h3 class="grow">Registros do dia</h3><button class="sm" data-act="undoW"${L.length ? '' : ' disabled'}>Desfazer último</button></div>
+${
+  L.length
+    ? L.slice()
+        .reverse()
+        .map(
+          (e) =>
+            `<div class="li"><span>${e.ml} ml <small>às ${e.t}</small></span><button class="ib" data-act="delW" data-id="${e.id}" aria-label="Remover ${e.ml} ml">${ico(IC.trash, 20)}</button></div>`
+        )
+        .join('')
+    : '<p class="sub sm">Nada registrado neste dia.</p>'
+}</div>
+${wCfg(c)}
+<p class="sub sm">A meta vem do seu peso e nível de atividade (Perfil). Em dias quentes ou de treino intenso, beba mais.</p>`;
 }
 
-// PÁGINA PERFIL: dados pessoais, preferência alimentar, horários e metas calculadas.
+// ===== PÁGINA PROGRESSO ======================================================
+// Detalhado → grupo do planejamento (ex.: quadríceps → pernas). Usado para somar séries por semana.
+const MGOF = (g) =>
+  ({
+    quadriceps: 'pernas',
+    posterior: 'pernas',
+    gluteos: 'pernas',
+    panturrilha: 'pernas',
+    biceps: 'braços',
+    triceps: 'braços',
+  })[g] || g;
+// Desenho anatômico com o nível de cada músculo. A cor é aplicada em modo "multiply" sobre a
+// ilustração em tons de cinza: níveis mais altos ficam mais escuros, então a ordem se lê sem legenda.
+function anatSvg(st) {
+  return (
+    `<svg viewBox="100 0 1130 1199" width="100%" style="display:block" role="img" aria-label="Anatomia muscular com o nível de cada músculo"><image href="${IMG}" x="0" y="0" width="1312" height="1199"/>` +
+    Object.entries(ZN)
+      .map(([g, ps]) => {
+        const [c, s, t, l, n] = st(g);
+        return `<g data-act="mus" data-g="${g}" fill="${n ? c : '#fff'}" fill-opacity="${n ? (t ? 0.95 : 0.8) : 0}" stroke="${s ? 'var(--tx)' : 'none'}" stroke-width="${s ? 5 : 0}" stroke-linejoin="round" style="cursor:pointer;mix-blend-mode:${n ? 'multiply' : 'normal'}" role="button" aria-label="${l}">${ps.map((p) => `<polygon points="${p}"/>`).join('')}</g>`;
+      })
+      .join('') +
+    '</svg>'
+  );
+}
+// Cor do texto sobre a cor de um nível (escuro nos níveis claros, branco nos escuros).
+const lvTx = (k) => (k >= 3 ? '#fff' : '#0e1726');
+function vPr() {
+  // 1) Séries por semana × faixa-alvo (últimos 7 dias).
+  const days7 = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      return ymd(d);
+    }),
+    vol = Object.fromEntries(MG.map((g) => [g, 0]));
+  days7.forEach((dt) => {
+    for (const g in S.vs[dt] || {}) if (g in vol) vol[g] += S.vs[dt][g];
+  });
+  const rows = MG.map((g) => {
+      const t = weekly(S.wp, g);
+      return { g, v: vol[g], lo: Math.round(t * 0.8), hi: Math.round(t * 1.4) };
+    }),
+    mx = Math.max(...rows.map((r) => Math.max(r.hi * 1.15, r.v))),
+    any = rows.some((r) => r.v > 0),
+    under = rows.filter((r) => r.v < r.lo).sort((a, b) => a.v / a.lo - b.v / b.lo);
+  let tip;
+  if (!any) tip = 'Conclua séries no modo treino para ver o volume da semana.';
+  else if (under.length)
+    tip = `${MGN[under[0].g]} abaixo da faixa: ${under[0].v} de ${under[0].lo} séries ou mais. ${under.length > 1 ? `Também abaixo: ${under
+      .slice(1)
+      .map((r) => MGN[r.g].toLowerCase())
+      .join(', ')}.` : ''}`;
+  else tip = 'Todos os grupos dentro ou acima da faixa nos últimos 7 dias.';
+  let h = `<div class="card">
+<span class="k">Séries por semana × faixa-alvo</span>
+<p class="sub sm">Últimos 7 dias. A faixa sombreada vem do seu objetivo e nível (${GOALS[S.wp.goal][0].toLowerCase()}, ${LVLS[S.wp.level][0].toLowerCase()}).</p>
+${rows
+  .map(
+    (r) =>
+      `<div class="mrow"><span>${MGN[r.g]}</span><div class="vol" role="img" aria-label="${MGN[r.g]}: ${r.v} séries; faixa de ${r.lo} a ${r.hi}"><span class="band" style="left:${(r.lo / mx) * 100}%;width:${((r.hi - r.lo) / mx) * 100}%"></span><i style="width:${(r.v / mx) * 100}%;background:${r.v < r.lo ? 'var(--warn)' : 'var(--ac)'}"></i></div><span class="num">${r.v}</span></div>`
+  )
+  .join('')}
+<p class="tip ${under.length ? 'wn' : ''}">${tip}</p></div>`;
+  // 2) Recordes recentes (S.bd guarda o dia do último recorde de cada exercício).
+  const prs = Object.entries(S.bd)
+    .filter(([n]) => S.e1[n])
+    .sort((a, b) => (a[1] < b[1] ? 1 : -1))
+    .slice(0, 5);
+  h += `<div class="card"><span class="k">Recordes recentes</span>${
+    prs.length
+      ? prs
+          .map(
+            ([n, dt]) =>
+              `<div class="li"><span><b>${esc(n)}</b><br><small>${dateBR(dt)}</small></span><small class="num">1RM est. ${Math.round(S.e1[n])} kg</small></div>`
+          )
+          .join('')
+      : '<p class="sub sm">Quando você levantar mais do que da última vez em um exercício, o recorde aparece aqui.</p>'
+  }</div>`;
+  // 3) Mapa muscular e níveis.
+  const td = today(),
+    gs = Object.keys(MN),
+    tdy = (g) => dv(S.dd[td] || {}, g),
+    x = tot(selM),
+    l = lvl(x),
+    nx = LV[l + 1],
+    pc = nx ? (x - LV[l].m) / (nx.m - LV[l].m) : 1;
+  h += `<div class="card"><span class="k">Nível por músculo</span>
+<div class="anat">${anatSvg((g) => [LV[lvl(tot(g))].c, g === selM, tdy(g) > 0, MN[g] + ', nível ' + lvl(tot(g)) + ' ' + LV[lvl(tot(g))].n, lvl(tot(g)) > 0])}</div>
+<div class="ramp">${LV.map((v, i) => `<div title="${v.n}"><i style="background:${i ? v.c : 'var(--sk)'};color:${i ? lvTx(i) : 'var(--mu)'}">${i}</i>${v.s || v.n}</div>`).join('')}</div>
+<div class="sel"><div class="row-c"><h3 class="grow">${MN[selM]}</h3><span class="pill" style="background:${l ? LV[l].c : 'var(--sk)'};color:${l ? lvTx(l) : 'var(--mu)'}">Nível ${l} · ${LV[l].n}</span></div>
+${bar(pc, 1, l ? LV[l].c : 'var(--mu)')}
+<p class="sub sm">${nx ? `Faltam ${r1(nx.m - x)} pontos para ${nx.n}.` : 'Nível máximo atingido.'} Toque em outro músculo no desenho ou na lista.</p></div>
+<div class="lvls">${gs
+    .map((g) => {
+      const k = lvl(tot(g));
+      return `<button class="lvl${g === selM ? ' on' : ''}" data-act="mus" data-g="${g}"><span>${MN[g]}</span><span class="dots5" aria-hidden="true">${[1, 2, 3, 4, 5].map((i) => `<i style="${i <= k ? `background:${LV[k].c}` : ''}"></i>`).join('')}</span><small>${k} · ${LV[k].n}</small></button>`;
+    })
+    .join('')}</div></div>`;
+  // 4) Força estimada e explicações.
+  const e1 = Object.entries(S.e1)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 10);
+  if (e1.length)
+    h += `<div class="card"><details data-od="e1"${od.e1 ? ' open' : ''}><summary>Força estimada por exercício (1RM)</summary>${e1.map(([n, v]) => `<div class="li"><span>${esc(n)}</span><b class="num">${Math.round(v)} kg</b></div>`).join('')}<p class="sub sm">Carga estimada para 1 repetição máxima, a partir da carga e das repetições (fórmula de Epley).</p></details></div>`;
+  h += `<div class="card ev"><details data-od="evh"${od.evh ? ' open' : ''}>
+<summary>Como o nível é calculado</summary>
+<p>Cada série concluída gera pontos para o músculo do exercício conforme a força que você demonstrou nela. O app estima sua carga máxima para 1 repetição (1RM) a partir da carga e das repetições (fórmula de Epley, contando no máximo 12 repetições) e compara com o melhor que você já registrou naquele exercício. Série com pelo menos 60% desse melhor vale de 0,6 a 1 ponto; abaixo disso, a carga é leve demais e vale 0. Bater um novo recorde rende +1 ponto extra, uma vez por exercício a cada dia. Em exercícios com o peso do corpo, o app usa uma fração do peso do Perfil como carga. Sem carga informada, a série vale 0,5.</p>
+<p>Pontos para cada nível: ${LV.slice(1)
+    .map((v, i) => `${i + 1} ${v.n} (${v.m}+)`)
+    .join(' · ')}. Desmarcar uma série devolve os pontos dela. Cardio não pontua. A escala é uma estimativa de apoio, não uma medida científica de força ou massa.</p>
+<p>A faixa de séries por semana usa o mesmo cálculo do planejamento (cerca de ${VOLW[S.wp.goal]} séries por músculo para um intermediário neste objetivo, ajustadas por nível e músculo), de 80% a 140% desse valor.</p></details></div>
+<button class="${evoArm ? 'danger' : ''}" data-act="evoReset">${evoArm ? 'Toque de novo para zerar tudo' : 'Zerar evolução'}</button>`;
+  return h;
+}
+
+// ===== PÁGINA PERFIL =========================================================
+// Dados pessoais, preferências, metas calculadas e onde os dados ficam salvos.
+let syncMsg = 'Salvo só neste aparelho';
 function vP() {
-  // p = perfil; c = metas calculadas; I = cria um campo numérico do perfil.
   const p = S.profile,
     c = calc(),
     I = (k, l, min) =>
-      `<div><label>${l}</label><input type="number" min="${min}" data-f="pr" data-k="${k}" value="${p[k]}"></div>`;
-  return `<h2>Perfil e metas</h2>
-<p class="sub">Esses dados alimentam as metas de calorias, macros e água.</p>
-<div class="card">
+      `<div><label for="pf-${k}">${l}</label><input id="pf-${k}" type="number" min="${min}" inputmode="decimal" data-f="pr" data-k="${k}" value="${p[k] ?? ''}"></div>`;
+  return `<div class="card">
+<div class="row"><div style="flex:2 1 200px"><label for="pf-nome">Como quer ser chamado (opcional)</label><input id="pf-nome" data-f="pr" data-k="nome" value="${esc(p.nome || '')}" autocomplete="given-name"></div>
+<div><label for="pf-sexo">Sexo</label><select id="pf-sexo" data-f="pr" data-k="sexo">${opts(
+    [
+      ['m', 'Masculino'],
+      ['f', 'Feminino'],
+    ],
+    p.sexo
+  )}</select></div></div>
+<div class="row">${I('idade', 'Idade', 10)}${I('peso', 'Peso (kg)', 30)}${I('altura', 'Altura (cm)', 100)}</div>
 <div class="row">
- <div><label>Sexo</label><select data-f="pr" data-k="sexo">${opts(
-   [
-     ['m', 'Masculino'],
-     ['f', 'Feminino'],
-   ],
-   p.sexo
- )}</select></div>${I('idade', 'Idade', 10)}${I('peso', 'Peso (kg)', 30)}${I('altura', 'Altura (cm)', 100)}</div>
- <div class="row" style="margin-top:8px">
-<div><label>Atividade</label><select data-f="pr" data-k="ativ">${opts(
+<div><label for="pf-ativ">Atividade</label><select id="pf-ativ" data-f="pr" data-k="ativ">${opts(
     [
       [1.2, 'Sedentário'],
       [1.375, 'Leve (1–3 treinos/sem.)'],
@@ -1778,16 +2057,13 @@ function vP() {
     ],
     p.ativ
   )}</select></div>
- <div><label>Objetivo da dieta</label><select data-f="pr" data-k="obj">${opts(
-   [
-     ['perder', 'Perder gordura'],
-     ['manter', 'Manter peso'],
-     ['ganhar', 'Ganhar massa'],
-   ],
-   p.obj
- )}</select></div></div>
- <div class="row" style="margin-top:8px">
-<div><label>Preferência alimentar (usada no cardápio)</label><select data-f="pr" data-k="dieta">${opts(
+<div><label for="pf-obj">Objetivo da dieta</label><select id="pf-obj" data-f="pr" data-k="obj">${opts(
+    Object.entries(D2N),
+    p.obj
+  )}</select></div></div>
+${p.obj !== G2D[S.wp.goal] ? `<p class="msg sub sm">Diferente do objetivo de treino (${GOALS[S.wp.goal][0].toLowerCase()}). <button class="lnk" data-act="alignGoal">Usar ${D2N[G2D[S.wp.goal]].toLowerCase()}</button></p>` : `<p class="msg sub sm">Acompanha o objetivo de treino (${GOALS[S.wp.goal][0].toLowerCase()}).</p>`}
+<div class="row">
+<div><label for="pf-dieta">Preferência alimentar (cardápio)</label><select id="pf-dieta" data-f="pr" data-k="dieta">${opts(
     [
       ['onivoro', 'Sem restrição'],
       ['vegetariano', 'Vegetariano'],
@@ -1795,57 +2071,339 @@ function vP() {
     ],
     p.dieta || 'onivoro'
   )}</select></div></div>${timeRow()}</div>
- <div class="card">
-<h3 style="margin-bottom:8px">Suas metas diárias</h3>
+<div class="card">
+<h3>Suas metas diárias</h3>
 <div class="stats">
-<div><b>${c.kcal}</b><span>kcal</span></div>
-<div><b>${c.prot} g</b><span>proteína</span></div>
-<div><b>${c.carb} g</b><span>carboidratos</span></div>
-<div><b>${c.fat} g</b><span>gorduras</span></div>
-<div><b>${c.agua} ml</b><span>água</span></div></div>
- <p class="sub" style="margin:10px 0 0">Metabolismo basal ${c.tmb} kcal; gasto total estimado ${c.tdee} kcal (fórmula de Mifflin-St Jeor). São estimativas gerais, não substituem orientação de nutricionista ou médico.</p></div>`;
+<div><b class="num">${c.kcal}</b><span>kcal</span></div>
+<div><b class="num">${c.prot} g</b><span>proteína</span></div>
+<div><b class="num">${c.carb} g</b><span>carboidratos</span></div>
+<div><b class="num">${c.fat} g</b><span>gorduras</span></div>
+<div><b class="num">${c.agua} ml</b><span>água</span></div></div>
+<p class="sub sm">Metabolismo basal ${c.tmb} kcal; gasto total estimado ${c.tdee} kcal (fórmula de Mifflin-St Jeor). São estimativas gerais, não substituem orientação de nutricionista ou médico.</p></div>
+<div class="card">
+<h3>Plano e dados</h3>
+<div class="li"><span>Plano de treino<br><small>${GOALS[S.wp.goal][0]} · ${S.wp.days} dias · ${S.wp.time} min</small></span><a class="btn sm" href="#plano">Ajustar</a></div>
+<div class="li"><span>Configuração rápida<br><small>Refazer as 4 perguntas iniciais</small></span><button class="sm" data-act="onb">Refazer</button></div>
+<div class="li"><span>Onde seus dados ficam<br><small id="sync">${esc(syncMsg)}</small></span></div>
+<p class="sub sm">Limpar os dados do navegador apaga o histórico deste aparelho.</p></div>`;
+}
+
+// ===== PÁGINA AJUSTAR PLANO ==================================================
+// Antiga página Início: objetivo e rotina, frequência por músculo (recolhida), estratégia e prévia.
+function vPl() {
+  const w = S.wp;
+  w.time = w.time || 60;
+  w.level = w.level || 'intermediario';
+  w.freqs = w.freqs || {};
+  // Escolhas manuais acima do número de dias deixam de valer (cada músculo treina no máximo 1× por dia).
+  for (const m in w.freqs) if (w.freqs[m] > w.days) delete w.freqs[m];
+  const manual = Object.keys(w.freqs).length > 0,
+    auto = autoFreq(w),
+    av = Object.keys(STR).filter((k) => STR[k].d.includes(w.days));
+  if (!av.includes(w.strat)) w.strat = 'auto';
+  const g = GOALS[w.goal],
+    P = buildPlan(w),
+    want = wantFreq(w),
+    rated = av.map((k) => [k, ...rate(w, k)]),
+    ord = { rec: 0, ok: 1, low: 2 };
+  // Sob medida no topo; as outras pela indicação.
+  rated.sort((a, b) => (a[0] === 'auto' ? -1 : b[0] === 'auto' ? 1 : ord[a[1]] - ord[b[1]]));
+  // Só UMA opção recebe "Recomendada"; as outras que empatam viram "Alternativa".
+  let seen = false;
+  rated.forEach((r) => {
+    if (r[1] === 'rec') {
+      if (seen) r[1] = 'alt';
+      seen = true;
+    }
+  });
+  const tips = [];
+  if (Object.values(w.freqs).includes(1))
+    tips.push('Treinar um músculo só 1× por semana é possível, mas 2× ou mais se associa a ganhos maiores de massa. Considere 2×.');
+  if (Object.values(w.freqs).includes(3) && w.level === 'iniciante')
+    tips.push('Para quem está começando, 2× por músculo costuma bastar: o volume semanal pesa mais que a frequência.');
+  if (P.days.some((d) => Object.values(d.g).some((n) => n * g[1] > 12)))
+    tips.push('Alguns dias têm muitas séries para um mesmo músculo. Dividir em mais dias mantém a qualidade das séries.');
+  if (P.over)
+    tips.push(`Mesmo com 1 exercício por músculo, alguns dias passam de ${w.time} min. Aumente o tempo ou reduza a frequência.`);
+  if (P.cut)
+    tips.push(`Para caber em ${w.time} min, alguns dias ficaram com menos exercícios. Aumente o tempo ou os dias para manter o volume.`);
+  return `<div class="card">
+<h3>Objetivo e rotina</h3>
+<div class="row">
+<div><label for="wp-goal">Objetivo</label><select id="wp-goal" data-f="wp" data-k="goal">${opts(
+    Object.entries(GOALS).map(([k, v]) => [k, v[0]]),
+    w.goal
+  )}</select></div>
+<div><label for="wp-days">Dias por semana</label><select id="wp-days" data-f="wp" data-k="days">${opts(
+    [2, 3, 4, 5, 6].map((n) => [n, n]),
+    w.days
+  )}</select></div></div>
+<div class="row">
+<div><label for="wp-time">Tempo por treino</label><select id="wp-time" data-f="wp" data-k="time">${opts(
+    [45, 60, 75, 90].map((n) => [n, n + ' min']),
+    w.time
+  )}</select></div>
+<div><label for="wp-level">Experiência</label><select id="wp-level" data-f="wp" data-k="level">${opts(
+    [
+      ['iniciante', 'Menos de 1 ano'],
+      ['intermediario', '1 a 3 anos'],
+      ['avancado', 'Mais de 3 anos'],
+    ],
+    w.level
+  )}</select></div></div>
+<p class="sub sm">Mudar o objetivo também ajusta as metas de comida (${D2N[G2D[w.goal]].toLowerCase()}). Prescrição: ${g[1]} séries de ${g[2]} repetições, descanso de ${g[3]} s${w.goal === 'emagrecimento' || w.goal === 'resistencia' ? ', com cardio no fim' : ''}.</p>
+<details data-od="freq"${manual || od.freq ? ' open' : ''}><summary>Frequência por músculo${manual ? ' (personalizada)' : ` (automática: ${auto}× por semana)`}</summary>
+${MG.map(
+  (m) =>
+    `<div class="li"><span>${MGN[m]}<br><small style="color:${P.freq[m] >= want[m] ? 'var(--mu)' : 'var(--warn)'}">${P.freq[m]}×/sem · ${P.vol[m]} séries</small></span><select aria-label="Frequência de ${MGN[m]}" data-f="wf" data-k="${m}" style="width:auto;flex:0 0 170px">${opts(
+      [
+        ['auto', `Automático (${Math.min(auto, w.days)}×)`],
+        ...[1, 2, 3].filter((n) => n <= w.days).map((n) => [n, n + '× por semana']),
+      ],
+      w.freqs[m] || 'auto'
+    )}</select></div>`
+).join('')}
+${manual ? '<button class="sm" data-act="resetFreq" style="margin-top:8px">Voltar ao automático</button>' : ''}</details></div>
+<div class="card">
+<h3>Estratégia da semana</h3>
+<p class="sub sm">Opções para ${w.days} dias, avaliadas pela frequência de cada músculo, pelo tempo e pelo objetivo.</p>
+${rated
+  .map(
+    ([k, r, tx]) =>
+      `<label class="opt"><input type="radio" name="st" data-f="wp" data-k="strat" value="${k}"${k === w.strat ? ' checked' : ''}><span><b>${STR[k].n}</b> <span class="pill ${r}">${BL[r]}</span><small>${STR[k].t}</small><small>${tx}</small></span></label>`
+  )
+  .join('')}</div>
+<div class="card">
+<h3>Prévia da semana</h3>
+${P.days
+  .map(
+    (d, i) =>
+      `<div class="li"><span><b>Dia ${'ABCDEF'[i]}</b> · ${esc(d.name)}<br><small>${MG.filter((m) => d.g[m])
+        .map((m) => MGN[m] + ' (' + d.g[m] + ')')
+        .join(', ')}</small></span><b class="num" style="white-space:nowrap">~${d.min} min</b></div>`
+  )
+  .join('')}
+${tips.map((t) => `<p class="tip">${t}</p>`).join('')}
+<button class="pri big" data-act="gen" style="margin-top:12px">${S.plan.length ? 'Gerar novo plano' : 'Gerar plano'}</button>
+<p class="sub sm">${S.plan.length ? 'Substitui o plano atual. Sua evolução e seus recordes continuam.' : 'Depois, você ajusta cada dia na aba Treino.'}</p></div>
+<div class="card ev"><details data-od="est"${od.est ? ' open' : ''}>
+<summary>O que dizem os estudos</summary>
+<p><b>Volume vem primeiro.</b> Uma revisão dose-resposta (Schoenfeld, Ogborn e Krieger, 2017) associou mais séries semanais por músculo a maior ganho de massa, e a meta-regressão de Pelland et al. (67 estudos, 2.058 participantes) confirma que o ganho cresce com o volume, com retornos decrescentes. Por isso o app define séries semanais por músculo (cerca de ${VOLW.hipertrofia} para ganho de massa, ajustadas por objetivo, nível e músculo) e só então as distribui pelos dias.</p>
+<p><b>Frequência.</b> A meta-análise de 2016 (Schoenfeld et al., 10 estudos) encontrou efeito maior treinando o músculo 2× por semana do que 1× (0,49 vs 0,30); se 3× supera 2× ficou indefinido. Com o volume semanal igualado, a diferença é pequena. Frequência mais alta serve principalmente para dividir o volume em sessões mais curtas.</p>
+<p><b>Como o app usa isso.</b> Sem ajustes, o app usa os dias e o objetivo para definir a frequência de cada músculo. Se você escolher quantas vezes quer estimular um músculo, essa escolha tem prioridade. O app espaça as sessões do mesmo músculo, junta músculos que combinam e corta exercícios se o dia passar do tempo escolhido.</p>
+<p><b>Força.</b> Mais séries por sessão se associaram a maior ganho de força (Swinton, Schoenfeld e Murphy, 2024: 295 estudos, 6.710 participantes). Para este objetivo o app usa séries pesadas e descanso maior.</p>
+<p><b>Emagrecimento e resistência.</b> Não há estudos que relacionem esses objetivos a uma divisão específica. A indicação usa critérios práticos: tempo disponível, recuperação e regularidade, com cardio ao final.</p>
+<p class="sub sm">Os números do app são valores práticos inspirados nesses estudos, não uma prescrição individual. Se tiver lesão ou condição de saúde, converse com um profissional. Referências: Schoenfeld, Ogborn e Krieger (2016, Sports Medicine); Schoenfeld, Ogborn e Krieger (2017, J Sports Sci); Pelland et al. (pré-publicação, SportRxiv); Swinton, Schoenfeld e Murphy (2024, Sports Medicine); Stronger By Science, "Training frequency".</p></details></div>`;
+}
+
+// ===== CONFIGURAÇÃO INICIAL (ONBOARDING) =====================================
+// Quatro perguntas + dados do corpo (opcionais). No fim, gera o plano e alinha as metas de comida.
+// ob = { st = passo atual, a = respostas }.
+let ob = null;
+const OBQ = [
+  [
+    'goal',
+    'Qual é o seu objetivo principal?',
+    'Define o treino e as metas de comida ao mesmo tempo.',
+    [
+      ['hipertrofia', 'Ganhar massa', 'Comer um pouco acima do gasto · 8–12 repetições'],
+      ['forca', 'Ficar mais forte', 'Cargas altas · 3–6 repetições'],
+      ['emagrecimento', 'Perder gordura', 'Déficit de 20% · preservar músculo'],
+      ['resistencia', 'Condicionamento', 'Séries longas e cardio'],
+    ],
+  ],
+  [
+    'days',
+    'Quantos dias por semana você consegue treinar?',
+    'Pode mudar depois sem perder seu histórico.',
+    [2, 3, 4, 5, 6].map((n) => [n, String(n), '']),
+  ],
+  [
+    'time',
+    'Quanto tempo por treino?',
+    'O plano corta exercícios para caber.',
+    [
+      [45, '45 min', 'Rápido e essencial'],
+      [60, '60 min', 'O mais comum'],
+      [75, '75 min', ''],
+      [90, '90 min', 'Volume completo'],
+    ],
+  ],
+  [
+    'level',
+    'Há quanto tempo você treina?',
+    'Ajusta o volume de séries por músculo.',
+    [
+      ['iniciante', 'Menos de 1 ano', 'Iniciante'],
+      ['intermediario', '1 a 3 anos', 'Intermediário'],
+      ['avancado', 'Mais de 3 anos', 'Avançado'],
+    ],
+  ],
+  ['body', 'Seus dados para as metas', 'Usados para calcular calorias, proteína e água. Pode pular e preencher depois no Perfil.'],
+];
+const openOnb = () => {
+  const p = S.profile;
+  ob = {
+    st: 0,
+    a: {
+      goal: S.wp.goal,
+      days: S.wp.days,
+      time: S.wp.time,
+      level: S.wp.level,
+      sexo: p.sexo,
+      idade: p.idade,
+      peso: p.peso,
+      altura: p.altura,
+    },
+  };
+};
+// Metas calculadas com um perfil temporário (para a prévia do onboarding).
+const calcWith = (pp) => {
+  const o = S.profile;
+  S.profile = { ...o, ...pp };
+  const c = calc();
+  S.profile = o;
+  return c;
+};
+function vO() {
+  const a = ob.a,
+    n = OBQ.length,
+    prog = `<div class="ob-prog">${OBQ.map((_, i) => `<i class="${i <= ob.st ? 'on' : ''}"></i>`).join('')}</div>`,
+    top = `<div class="ob-top"><button class="ib" data-act="obBack" aria-label="${ob.st ? 'Voltar' : 'Fechar'}">${ico(ob.st ? IC.back : IC.close)}</button>${prog}</div>`;
+  // Último passo: resumo do plano e das metas.
+  if (ob.st >= n) {
+    const w = { ...S.wp, goal: a.goal, days: a.days, time: a.time, level: a.level, freqs: {}, strat: 'auto' },
+      P = buildPlan(w),
+      c = calcWith({ sexo: a.sexo, idade: a.idade, peso: a.peso, altura: a.altura, obj: G2D[a.goal] });
+    return `<div class="focus ob">${top}<div class="fo-body">
+<span class="k">Plano pronto</span><h2>${GOALS[a.goal][0]}, ${a.days} dias, ${a.time} min</h2>
+<div class="card"><span class="k">Sua semana · sob medida</span>${P.days.map((d, i) => `<div class="li"><span><b>Dia ${'ABCDEF'[i]}</b> · ${esc(d.name)}</span><small class="num">~${d.min} min</small></div>`).join('')}</div>
+<div class="card"><span class="k">Metas diárias · ${D2N[G2D[a.goal]].toLowerCase()}</span><div class="stats"><div><b class="num">${c.kcal}</b><span>kcal</span></div><div><b class="num">${c.prot} g</b><span>proteína</span></div><div><b class="num">${fmtL(c.agua)}</b><span>água</span></div></div></div>
+${S.plan.length ? '<p class="sub sm">Isso substitui o plano atual. Sua evolução e seus recordes continuam.</p>' : '<p class="sub sm">Tudo pode ser ajustado depois em Treino e Perfil.</p>'}
+</div><div class="fo-foot"><button class="pri big" data-act="obFin">Criar meu plano</button></div></div>`;
+  }
+  const q = OBQ[ob.st];
+  let body;
+  if (q[0] === 'body') {
+    const I = (k, l, min, step) =>
+      `<div><label for="ob-${k}">${l}</label><input id="ob-${k}" type="number" min="${min}" step="${step}" inputmode="decimal" data-f="obb" data-k="${k}" value="${a[k] ?? ''}"></div>`;
+    body = `<div class="row"><div><label for="ob-sexo">Sexo</label><select id="ob-sexo" data-f="obb" data-k="sexo">${opts(
+      [
+        ['m', 'Masculino'],
+        ['f', 'Feminino'],
+      ],
+      a.sexo
+    )}</select></div>${I('idade', 'Idade', 10, 1)}</div><div class="row">${I('peso', 'Peso (kg)', 30, 0.1)}${I('altura', 'Altura (cm)', 100, 1)}</div>`;
+  } else
+    body = `<div class="opts${q[0] === 'days' ? ' g5' : ''}">${q[3]
+      .map(
+        (o) =>
+          `<button class="obo" data-act="obPick" data-v="${o[0]}" aria-pressed="${String(o[0]) === String(a[q[0]])}"><b>${o[1]}</b>${o[2] ? `<span>${o[2]}</span>` : ''}</button>`
+      )
+      .join('')}</div>`;
+  return `<div class="focus ob">${top}<div class="fo-body">
+<span class="k">Passo ${ob.st + 1} de ${n}</span><h2>${q[1]}</h2><p class="sub">${q[2]}</p>${body}</div>
+<div class="fo-foot"><button class="pri big" data-act="obNext">Continuar</button>${q[0] === 'body' ? '<button class="lnk" data-act="obNext">Pular por enquanto</button>' : ''}</div></div>`;
 }
 
 // ===== 5. NAVEGAÇÃO E EVENTOS ===============================================
 
-// REDESENHAR A TELA: escolhe a função da página atual (tab), coloca o HTML dela em <main>
-// e refaz o menu de baixo. É chamada depois de qualquer mudança em `S`.
+// Título e subtítulo de cada página.
+const TT = {
+  hoje: 'Hoje',
+  treino: 'Treino',
+  nutricao: 'Nutrição',
+  progresso: 'Progresso',
+  perfil: 'Perfil e metas',
+  plano: 'Ajustar plano',
+};
+// Páginas que têm botão de voltar (e para onde ele leva).
+const BACK = { perfil: 'hoje', plano: 'treino' };
+// REDESENHAR A TELA: escolhe o que mostrar (onboarding, modo treino ou a página atual),
+// refaz o cabeçalho e o menu de baixo. É chamada depois de qualquer mudança em `S`.
+let rendering = false;
 function render() {
-  const V = {
-    evolucao: vE,
-    inicio: vI,
-    treino: vT,
-    dieta: vD,
-    agua: vA,
-    perfil: vP,
-  };
-  // Coloca o HTML da página atual no <main>. A Dieta e a Água ganham também a barra de data.
-  $('#main').innerHTML = (tab === 'dieta' || tab === 'agua' ? dateBar() : '') + V[tab]();
+  // Trocar o HTML pode tirar o foco de um campo e disparar "change", que chamaria render() de novo
+  // no meio da troca. A trava evita esse redesenho dentro do redesenho.
+  if (rendering) return;
+  rendering = true;
+  try {
+    draw();
+  } finally {
+    rendering = false;
+  }
+}
+function draw() {
+  const V = { hoje: vH, treino: vT, nutricao: vN, progresso: vPr, perfil: vP, plano: vPl },
+    full = !!(ob || fo);
+  document.body.classList.toggle('full', full);
+  $('#main').innerHTML = ob ? vO() : fo ? vF() : V[tab]();
+  $('#top').hidden = full;
+  $('#nav').hidden = full;
+  if (full) return;
+  $('#back').innerHTML = BACK[tab]
+    ? `<a class="ib" href="#${BACK[tab]}" aria-label="Voltar">${ico(IC.back)}</a>`
+    : '';
+  $('#ttl').textContent = TT[tab];
+  const sub =
+    tab === 'hoje'
+      ? dateBR(today())
+      : tab === 'treino' && S.plan.length
+        ? `${S.sess.filter((s) => weekDates().includes(s.dt)).length} de ${S.wp.days} treinos nesta semana`
+        : '';
+  $('#sub').textContent = sub.charAt(0).toUpperCase() + sub.slice(1);
+  $('#sub').hidden = !sub;
+  const nm = (S.profile.nome || '').trim();
+  $('#av').innerHTML = nm ? esc(nm[0].toUpperCase()) : ico(IC.user, 22);
+  $('#av').hidden = tab === 'perfil';
+  const par = tab === 'plano' ? 'treino' : tab;
   $('#nav').innerHTML = TABS.map(
-    ([k, i, n]) => `<a href="#${k}" class="${k === tab ? 'on' : ''}"><span>${i}</span>${n}</a>`
+    ([k, n, d]) =>
+      `<a href="#${k}"${k === par ? ' aria-current="page"' : ''}>${ico(d)}<span>${n}</span></a>`
   ).join('');
-  $('#sub').textContent =
-    date === ymd(new Date()) ? 'Treino, dieta e hidratação em um só lugar' : '';
 }
 // tab = página atual.
-let tab = 'inicio';
-// Lê o endereço (ex.: ...#treino), descobre a página e redesenha. Roda quando o endereço muda.
+let tab = 'hoje';
+// Páginas válidas e endereços antigos (versão 1) que continuam funcionando.
+const V_OK = ['hoje', 'treino', 'nutricao', 'progresso', 'perfil', 'plano'];
+const OLD = { inicio: 'hoje', evolucao: 'progresso', dieta: 'nutricao', agua: 'nutricao' };
+// Lê o endereço (ex.: ...#treino), descobre a página e redesenha.
 function route() {
-  const h = location.hash.slice(1);
-  // Se o endereço não for de uma página válida, volta ao Início.
-  tab = V_OK.includes(h) ? h : 'inicio';
+  let h = location.hash.slice(1);
+  if (h === 'agua') nseg = 'agua';
+  if (h === 'dieta') nseg = 'comida';
+  h = OLD[h] || h;
+  const nt = V_OK.includes(h) ? h : 'hoje';
+  if (nt !== tab) {
+    ed = -1;
+    arm = '';
+    evoArm = false;
+  }
+  tab = nt;
   render();
+  scrollTo(0, 0);
 }
-// Páginas válidas.
-const V_OK = ['evolucao', 'inicio', 'treino', 'dieta', 'agua', 'perfil'];
 // Gera um identificador único curto para cada registro (alimento, água...).
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-// Muda o dia visto na Dieta/Água em n dias (n = -1 volta, +1 avança).
+// Muda o dia visto na Nutrição em n dias (n = -1 volta, +1 avança).
 const shift = (n) => {
-  const d = new Date(date + 'T12:00:00');
-  d.setDate(d.getDate() + n);
-  date = ymd(d);
+  date = addD(date, n);
   render();
+};
+// Hora atual no formato "14:32" (registros de água).
+const hhmm = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+// Registra água em uma data.
+const addWater = (dt, ml) => {
+  (S.water[dt] = S.water[dt] || []).push({ id: uid(), ml: Math.round(ml), t: hhmm() });
+  save();
+};
+// Exercício aberto no modo treino.
+const foEx = () => S.plan[fo.di].items[fo.i];
+// Depois de mudar uma série já concluída, recalcula os pontos e atualiza a "última vez".
+const reAward = (x, g) => {
+  if (!g.d) return;
+  award(x, g);
+  S.last[x.n] = { r: g.r, w: g.w };
 };
 
 // EVENTOS DE MUDANÇA: disparam quando um campo ou lista muda.
@@ -1858,131 +2416,238 @@ document.addEventListener('change', (e) => {
     i = +t.dataset.i,
     k = t.dataset.k;
   if (f === 'wp') {
-    // Escolhas do Início (objetivo, dias, estratégia).
-    S.wp[k] = ['days', 'freq', 'time'].includes(k) ? +t.value : t.value;
-    save();
-    render();
+    // Escolhas de Ajustar plano. Mudar o objetivo do treino também muda o da dieta.
+    S.wp[k] = ['days', 'time'].includes(k) ? +t.value : t.value;
+    if (k === 'goal') alignGoal();
   } else if (f === 'wf') {
     // Frequência de um músculo escolhida manualmente ("auto" volta ao padrão).
     if (t.value === 'auto') delete S.wp.freqs[k];
     else S.wp.freqs[k] = +t.value;
-    save();
-    render();
   } else if (f === 'pr') {
     // Campos do Perfil. Textos ficam como texto; o resto vira número.
-    S.profile[k] = ['sexo', 'obj', 'dieta', 'acorda', 'dorme'].includes(k) ? t.value : +t.value;
+    S.profile[k] = ['sexo', 'obj', 'dieta', 'acorda', 'dorme', 'nome'].includes(k)
+      ? t.value
+      : +t.value;
+    // Escolher no Perfil um objetivo de dieta diferente do treino é uma decisão consciente: não avisa mais.
+    if (k === 'obj') S.profile.objOk = t.value !== G2D[S.wp.goal];
     armRem();
-    save();
-    render();
-  } else if (f === 'dn') {
-    // Nome de um dia do treino.
-    S.plan[d].name = t.value;
-    save();
-    render();
-  } else if (f === 'ex') {
-    // Séries, repetições ou descanso planejados de um exercício.
-    S.plan[d].items[i][k] = k === 'r' ? t.value : Math.max(0, +t.value || 0);
-    save();
-    render();
-  } else if (f === 'sd' || f === 'sl') {
-    // Série: caixa de "feita" (sd) ou repetições/carga/km digitados (sl). Cada mudança recalcula os pontos.
-    const x = S.plan[d].items[i],
+  } else if (f === 'dn') S.plan[d].name = t.value;
+  else if (f === 'ex') S.plan[d].items[i][k] = k === 'r' ? t.value : Math.max(0, +t.value || 0);
+  else if (f === 'fs') {
+    // Número digitado numa série do modo treino.
+    const x = foEx(),
       j = +t.dataset.j;
     x.log = x.log || [];
     const g = (x.log[j] = x.log[j] || {});
-    if (f === 'sd') g.d = t.checked;
-    else g[k] = t.value === '' ? '' : +t.value;
-    if (f === 'sd' || g.d) award(x, g);
-    save();
-    if (f === 'sd') render();
-  } else if (f === 'gm') {
-    // Grupo muscular escolhido para um exercício criado pelo usuário.
-    S.plan[d].items[i].gm = t.value;
-    save();
-    render();
-  } else if (f === 'aguaM') {
-    // Meta diária de água digitada pelo usuário.
-    S.profile.aguaM = +t.value || 0;
-    save();
-    render();
-  } else if (f === 'rem') {
-    // Intervalo do lembrete de água.
+    g[k] = t.value === '' ? '' : Math.max(0, +t.value);
+    reAward(x, g);
+  } else if (f === 'gm') S.plan[d].items[i].gm = t.value;
+  else if (f === 'aguaM') S.profile.aguaM = +t.value || 0;
+  else if (f === 'rem') {
     S.rem.iv = +t.value;
     armRem();
-    save();
+  } else if (f === 'obb') {
+    // Dados do corpo no onboarding (só valem ao criar o plano).
+    ob.a[k] = k === 'sexo' ? t.value : +t.value;
+    return;
+  } else if (f === 'meal') {
+    lm = t.value;
+    return;
+  } else if (f === 'date') {
+    if (t.value) date = t.value;
     render();
-  } else if (f === 'meal') lm = t.value;
-  else if (f === 'food') $('#cust').style.display = t.value === '-1' ? 'flex' : 'none';
-  else if (f === 'date' && t.value) {
-    date = t.value;
-    render();
-  }
+    return;
+  } else return;
+  save();
+  render();
 });
 
 // EVENTOS DE CLIQUE: um ÚNICO ouvinte para a página toda.
-// Cada botão do HTML traz `data-act` com o nome da ação (ex.: data-act="addW" = adicionar água).
-// Dados extras vêm em data-d, data-i, data-v...: d = dia, i = item, id = registro.
-// Depois de qualquer ação, o código chama render() no final para redesenhar a tela.
+// Cada botão traz `data-act` com o nome da ação; dados extras vêm em data-d, data-i, data-j, data-v...
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
-  if (!b) return;
+  if (!b || b.disabled) return;
+  // Se um campo ainda está em edição, confirma o valor dele antes da ação (dispara o "change").
+  const ae = document.activeElement;
+  if (ae && ae !== b && ae.matches('input, select') && ae.dataset.f) ae.blur();
   const a = b.dataset.act,
     d = +b.dataset.d,
     i = +b.dataset.i,
+    j = +b.dataset.j,
+    v = b.dataset.v,
     id = b.dataset.id;
-  if (a === 'resetFreq') {
-    // Volta todas as frequências por músculo ao padrão automático.
-    S.wp.freqs = {};
+  // Ações destrutivas pedem um segundo toque; qualquer outro clique cancela a espera.
+  const armKey = a === 'delDay' ? 'delDay' + d : a;
+  if (arm && arm !== armKey) arm = '';
+  if (a !== 'evoReset') evoArm = false;
+
+  // ----- Onboarding -----
+  if (a === 'onb') openOnb();
+  else if (a === 'obPick') {
+    const k = OBQ[ob.st][0];
+    ob.a[k] = isNaN(+v) ? v : +v;
+  } else if (a === 'obNext') ob.st++;
+  else if (a === 'obBack') {
+    if (ob.st) ob.st--;
+    else {
+      ob = null;
+      S.onb = 1;
+      save();
+    }
+  } else if (a === 'obFin') {
+    const x = ob.a;
+    Object.assign(S.wp, { goal: x.goal, days: x.days, time: x.time, level: x.level, freqs: {}, strat: 'auto' });
+    ['sexo', 'idade', 'peso', 'altura'].forEach((k) => x[k] !== '' && x[k] !== undefined && (S.profile[k] = x[k]));
+    alignGoal();
+    gen();
+    S.cur = 0;
+    S.onb = 1;
+    ob = null;
+    save();
+    if (tab !== 'hoje') return (location.hash = 'hoje');
+  }
+  // ----- Modo treino -----
+  else if (a === 'foStart') {
+    const dd = S.plan[d];
+    if (!dayDone(dd) || !S.st || S.st.di !== d) S.st = { di: d, t: Date.now() };
+    const fi = dd.items.findIndex((x) => doneOf(x) < x.s);
+    // prev = "última vez" de cada exercício antes deste treino (S.last muda a cada série concluída).
+    fo = { di: d, i: fi < 0 ? 0 : fi, prev: JSON.parse(JSON.stringify(S.last)) };
     save();
     render();
+    return scrollTo(0, 0);
+  } else if (a === 'foClose') {
+    stopRest();
+    fo = null;
+  } else if (a === 'foGo') {
+    fo.i = Math.max(0, Math.min(S.plan[fo.di].items.length - 1, fo.i + +v));
+    render();
+    $('.fo-body') && ($('.fo-body').scrollTop = 0);
     return;
+  } else if (a === 'tick') {
+    const x = foEx();
+    x.log = x.log || [];
+    const g = (x.log[j] = x.log[j] || {});
+    if (!g.d) {
+      g.r = setVal(x, j, 'r');
+      g.w = setVal(x, j, 'w');
+      g.d = true;
+      award(x, g);
+      S.last[x.n] = { r: g.r, w: g.w };
+      const dd = S.plan[fo.di];
+      if (dayDone(dd) < daySets(dd)) startRest(+x.rest);
+    } else {
+      g.d = false;
+      award(x, g);
+      stopRest();
+    }
+    save();
+  } else if (a === 'stp') {
+    const x = foEx(),
+      k = b.dataset.k,
+      cur = setVal(x, j, k);
+    x.log = x.log || [];
+    const g = (x.log[j] = x.log[j] || {});
+    g[k] = Math.max(k === 'r' ? 1 : 0, Math.round(((+cur || 0) + +b.dataset.dv * stepOf(x, k, cur)) * 10) / 10);
+    reAward(x, g);
+    save();
+  } else if (a === 'restAdd' && rest) {
+    rest.end += 15000;
+    rest.max += 15;
+  } else if (a === 'restSkip') stopRest();
+  else if (a === 'foEnd') {
+    if (dayDone(S.plan[fo.di])) finishWorkout();
+    else {
+      stopRest();
+      fo = null;
+    }
+  } else if (a === 'foDone') {
+    fo = null;
+    if (tab !== 'hoje') return (location.hash = 'hoje');
   }
-  if (a === 'gen') {
-    // Gerar treino com as escolhas do Início e ir para a aba Treino.
+  // ----- Plano e edição de treino -----
+  else if (a === 'resetFreq') {
+    S.wp.freqs = {};
+    save();
+  } else if (a === 'gen') {
     gen();
-    location.hash = 'treino';
-    return;
-  } else if (a === 'addDay') {
-    // Novo dia de treino vazio.
-    S.plan.push({
-      name: 'Dia ' + 'ABCDEFGH'[S.plan.length % 8] + ' · Novo',
-      items: [],
-    });
+    S.cur = 0;
+    S.st = null;
+    save();
+    return (location.hash = 'treino');
+  } else if (a === 'edDay') ed = ed === d ? -1 : d;
+  else if (a === 'addDay') {
+    S.plan.push({ name: 'Dia ' + 'ABCDEFGH'[S.plan.length % 8] + ' · Novo', items: [] });
+    ed = S.plan.length - 1;
     save();
   } else if (a === 'mvDay') {
-    // Mover um dia para cima (-1) ou para baixo (+1): troca de posição com o vizinho, renumera "Dia A, B, C..."
-    // e leva junto o estado aberto/fechado das gavetas.
-    const j = d + +b.dataset.dir;
-    if (j < 0 || j >= S.plan.length) return;
-    const op = (k) => (od['d' + k] === undefined ? k === 0 : od['d' + k]),
-      o1 = op(d),
-      o2 = op(j);
-    [S.plan[d], S.plan[j]] = [S.plan[j], S.plan[d]];
-    S.plan.forEach((x, k) => {
-      x.name = x.name.replace(/^Dia [A-H] · /, 'Dia ' + 'ABCDEFGH'[k] + ' · ');
-    });
-    const nod = {};
-    for (const k in od) {
-      const m = k.match(/^e(\d+)-(\d+)$/);
-      if (m && (+m[1] === d || +m[1] === j)) nod['e' + (+m[1] === d ? j : d) + '-' + m[2]] = od[k];
-      else if (!/^d\d+$/.test(k)) nod[k] = od[k];
-    }
-    nod['d' + d] = o2;
-    nod['d' + j] = o1;
-    od = nod;
+    // Troca o dia com o vizinho e renumera "Dia A, B, C...". O próximo treino e a gaveta aberta acompanham.
+    const k = d + +b.dataset.dir;
+    if (k < 0 || k >= S.plan.length) return;
+    [S.plan[d], S.plan[k]] = [S.plan[k], S.plan[d]];
+    S.plan.forEach((x, n) => (x.name = x.name.replace(/^Dia [A-H] · /, 'Dia ' + 'ABCDEFGH'[n] + ' · ')));
+    if (S.cur === d) S.cur = k;
+    else if (S.cur === k) S.cur = d;
+    if (ed === d) ed = k;
     save();
-  } else if (a === 'genMenu') {
-    // Gerar cardápio do dia (ou outro, se já existir). Não permite se há refeições já registradas.
+  } else if (a === 'delDay') {
+    if (arm !== armKey) arm = armKey;
+    else {
+      S.plan.splice(d, 1);
+      ed = -1;
+      arm = '';
+      S.cur = Math.min(S.cur || 0, Math.max(0, S.plan.length - 1));
+      save();
+    }
+  } else if (a === 'delEx') {
+    S.plan[d].items.splice(i, 1);
+    save();
+  } else if (a === 'addEx') {
+    const inp = $('#nx' + d),
+      val = inp.value.trim();
+    if (!val) return inp.focus();
+    S.plan[d].items.push(newEx(val));
+    save();
+  } else if (a === 'clrMarks') {
+    S.plan.forEach((x) => x.items.forEach((y) => (y.log = [])));
+    S.st = null;
+    save();
+    note('Séries desmarcadas. Seus pontos e recordes continuam.');
+  } else if (a === 'clrPlan') {
+    if (arm !== 'clrPlan') arm = 'clrPlan';
+    else {
+      S.plan = [];
+      S.cur = 0;
+      ed = -1;
+      arm = '';
+      save();
+    }
+  }
+  // ----- Objetivo único -----
+  else if (a === 'alignGoal') {
+    alignGoal();
+    save();
+  } else if (a === 'keepGoal') {
+    S.profile.objOk = true;
+    save();
+  }
+  // ----- Nutrição -----
+  else if (a === 'nseg') nseg = v;
+  else if (a === 'goNutri') {
+    nseg = 'comida';
+    date = today();
+    return (location.hash = 'nutricao');
+  } else if (a === 'toToday') date = today();
+  else if (a === 'genMenu') {
     const o = S.menu[date];
     if (o && o.meals.some((m) => m.ids))
       return note('Desfaça o registro das refeições para gerar outro cardápio.');
     S.menu[date] = genMenu(date, o ? (o.vv || 0) + 1 : 0);
     save();
   } else if (a === 'genWeek') {
-    // Gerar cardápio para 7 dias seguidos, pulando dias com refeições já registradas.
     let sk = 0;
-    for (let j = 0; j < 7; j++) {
-      const d2 = addD(date, j),
+    for (let n = 0; n < 7; n++) {
+      const d2 = addD(date, n),
         o = S.menu[d2];
       if (o && o.meals.some((m) => m.ids)) {
         sk++;
@@ -1993,79 +2658,52 @@ document.addEventListener('click', (e) => {
     save();
     if (sk) note('Dias com refeições já registradas foram mantidos.');
   } else if (a === 'clrMenu') {
-    // Apagar o cardápio do dia.
     delete S.menu[date];
     save();
   } else if (a === 'regM') {
-    // Registrar a refeição sugerida no diário de consumo. Guarda os ids para poder desfazer.
+    // "Comi isso": registra a refeição sugerida no diário. Guarda os ids para poder desfazer.
     const m = S.menu[date].meals[i],
       key = m.name.replace(/^Lanche.*/, 'Lanche'),
       L2 = (S.diet[date] = S.diet[date] || []);
-    m.ids = m.items.map((e) => {
-      const id = uid();
-      L2.push({
-        id,
-        meal: key,
-        name: e.n,
-        g: e.g,
-        k: e.k,
-        p: e.p,
-        c: e.c,
-        f: e.f,
-      });
-      return id;
+    m.ids = m.items.map((x) => {
+      const nid = uid();
+      L2.push({ id: nid, meal: key, name: x.n, g: x.g, k: x.k, p: x.p, c: x.c, f: x.f });
+      return nid;
     });
     save();
   } else if (a === 'undoM') {
-    // Desfazer o registro: remove do diário os alimentos criados por essa refeição.
     const m = S.menu[date].meals[i];
     S.diet[date] = (S.diet[date] || []).filter((x) => !(m.ids || []).includes(x.id));
     delete m.ids;
     save();
   } else if (a === 'swapM') {
-    // Trocar uma refeição: muda o número de variação e gera de novo só ela.
     const m = S.menu[date].meals[i];
     m.seed += 11;
     m.items = genMeal(m.type, m.t, m.seed, S.profile.obj || 'manter');
     save();
-  } else if (a === 'delDay') {
-    // Remover um dia de treino.
-    S.plan.splice(d, 1);
-    save();
-  } else if (a === 'delEx') {
-    // Remover um exercício.
-    S.plan[d].items.splice(i, 1);
-    save();
-  } else if (a === 'addEx') {
-    // Adicionar exercício digitado ou escolhido na lista.
-    const v = $('#nx' + d).value.trim();
-    if (!v) return $('#nx' + d).focus();
-    S.plan[d].items.push(newEx(v));
-    save();
-  } else if (a === 'clrMarks') {
-    // Limpar séries marcadas, repetições e cargas (a evolução já ganha continua guardada).
-    S.plan.forEach((x) => x.items.forEach((y) => (y.log = [])));
-    save();
-  } else if (a === 'clrPlan') {
-    // Apagar todo o treino.
-    S.plan = [];
-    save();
+  } else if (a === 'pickF') {
+    $('#food').value = v;
+    $('#grams').focus();
+    return;
   } else if (a === 'addFood') {
-    // Adicionar alimento ao diário: lê quantidade e alimento, calcula kcal e macros proporcionais à quantidade.
+    // Alimento: valores próprios (se preenchidos), da tabela FOODS ou dos recentes.
     const g = +$('#grams').value,
-      fi = +$('#food').value;
+      name = $('#food').value.trim(),
+      cn = $('#cn') ? $('#cn').value.trim() : '',
+      ck = $('#ck') ? +$('#ck').value : 0;
     if (!(g > 0)) return $('#grams').focus();
-    const f =
-        fi < 0
-          ? [
-              $('#cn').value.trim() || 'Alimento',
-              +$('#ck').value || 0,
-              +$('#cp').value || 0,
-              +$('#cc').value || 0,
-              +$('#cf').value || 0,
-            ]
-          : FOODS[fi],
-      r = g / 100;
+    let f;
+    if (cn || ck > 0)
+      f = [cn || name || 'Alimento', ck || 0, +$('#cp').value || 0, +$('#cc').value || 0, +$('#cf').value || 0];
+    else {
+      const lo = name.toLowerCase();
+      f = FOODS.find((x) => x[0].toLowerCase() === lo) || recentFoods().get(name);
+    }
+    if (!f) {
+      $('#food').focus();
+      return note(name ? 'Alimento não encontrado. Escolha um da lista ou informe os valores em "Alimento fora da lista".' : 'Digite o nome do alimento.');
+    }
+    const r = g / 100;
     (S.diet[date] = S.diet[date] || []).push({
       id: uid(),
       meal: $('#meal').value,
@@ -2078,87 +2716,63 @@ document.addEventListener('click', (e) => {
     });
     save();
   } else if (a === 'delFood') {
-    // Remover alimento do diário.
     S.diet[date] = S.diet[date].filter((x) => x.id !== id);
     save();
   } else if (a === 'addW' || a === 'addWc') {
-    // Registrar água: botão rápido (addW) ou valor digitado (addWc).
-    const ml = a === 'addW' ? +b.dataset.v : +$('#wc').value;
+    const ml = a === 'addW' ? +v : +$('#wc').value;
     if (!(ml > 0)) return $('#wc').focus();
-    (S.water[date] = S.water[date] || []).push({
-      id: uid(),
-      ml: Math.round(ml),
-      t: new Date().toLocaleTimeString('pt-BR', {
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-    });
-    save();
-  } else if (a === 'addR') {
-    // "Já bebi" do lembrete: registra a quantidade sugerida e fecha o aviso.
-    const k = ymd(new Date());
-    (S.water[k] = S.water[k] || []).push({
-      id: uid(),
-      ml: +b.dataset.v,
-      t: new Date().toLocaleTimeString('pt-BR', {
-        hour: '2-digit',
-        minute: '2-digit',
-      }),
-    });
+    addWater(date, ml);
+  } else if (a === 'addWT') addWater(today(), +v);
+  else if (a === 'addR') {
+    addWater(today(), +v);
     $('#toast').hidden = true;
-    save();
-  } else if (a === 'hideT') $('#toast').hidden = true;
-  else if (a === 'goHome') {
-    location.hash = 'inicio';
+  } else if (a === 'hideT') {
+    $('#toast').hidden = true;
     return;
-  } else if (a === 'goEvo') {
-    location.hash = 'evolucao';
-    return;
-  } else if (a === 'mus') selM = b.dataset.g;
-  else if (a === 'evoReset') {
-    // Zerar a evolução: pede um segundo toque para confirmar.
-    if (!evoArm) {
-      evoArm = true;
-      render();
-      return;
-    }
-    S.dd = {};
-    S.best = {};
-    evoArm = false;
-    save();
   } else if (a === 'remOn') {
-    // Ligar/desligar os lembretes de água (e pedir permissão de notificação ao ligar).
     S.rem.on = !S.rem.on;
     armRem();
     if (S.rem.on)
       try {
-        window.Notification &&
-          Notification.permission === 'default' &&
-          Notification.requestPermission();
-      } catch (e) {}
+        window.Notification && Notification.permission === 'default' && Notification.requestPermission();
+      } catch (er) {}
     save();
   } else if (a === 'aguaSug') {
-    // Voltar à meta de água sugerida.
     S.profile.aguaM = 0;
     save();
   } else if (a === 'undoW') {
-    // Desfazer o último registro de água.
     (S.water[date] || []).pop();
     save();
   } else if (a === 'delW') {
-    // Remover um registro de água.
     S.water[date] = S.water[date].filter((x) => x.id !== id);
     save();
   } else if (a === 'prevD') return shift(-1);
   else if (a === 'nextD') return shift(1);
+  // ----- Progresso -----
+  else if (a === 'mus') selM = b.dataset.g;
+  else if (a === 'evoReset') {
+    if (!evoArm) evoArm = true;
+    else {
+      S.dd = {};
+      S.best = {};
+      S.vs = {};
+      evoArm = false;
+      save();
+    }
+  }
   render();
 });
-// Liga a navegação: quando o endereço muda, route() redesenha. Depois desenha a primeira tela e liga os lembretes.
+// Liga a navegação, desenha a primeira tela e liga os lembretes.
 addEventListener('hashchange', route);
+if (FRESH) openOnb();
 route();
 armRem();
-// Mensagem inicial; a sincronização abaixo troca por "Salvo na sua conta" se estiver disponível.
 setSync('Salvo só neste aparelho');
+// Instalação como app (PWA): guarda os arquivos para abrir mais rápido e sem internet.
+// Só funciona em endereço http(s), não abrindo o arquivo direto do computador.
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol))
+  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+
 // ===== 6. SINCRONIZAÇÃO COM A CONTA =========================================
 // Só funciona quando o app roda dentro do claude.ai (onde existe o objeto `claude`).
 // Fora dele (GitHub Pages, por exemplo), cai no primeiro `return` e os dados ficam só no aparelho.
@@ -2186,23 +2800,17 @@ setSync('Salvo só neste aparelho');
         if (first || d.ts > (S._ts || 0)) {
           try {
             S = JSON.parse(d.json);
-            // Preferências de treino adicionadas depois (frequência por músculo, tempo, nível, músculo prioritário).
-            S.wp = Object.assign({ time: 60, level: 'intermediario' }, S.wp);
-            S.wp.freqs = S.wp.freqs || {};
-            S.rem = S.rem || { on: false, iv: 30 };
-            S.dd = S.dd || {};
-            S.best = S.best || {};
-            S.e1 = S.e1 || {};
-            S.bd = S.bd || {};
-            S.menu = S.menu || {};
+            norm();
             S._ts = d.ts;
             localStorage.setItem(KEY, JSON.stringify(S));
           } catch (e) {}
+          // Dados vieram da conta: não é um primeiro acesso.
+          if (ob && S.plan.length) ob = null;
           armRem();
           render();
-          setSync('☁️ Sincronizado com sua conta');
+          setSync('Sincronizado com sua conta');
         } else if (d.ts < (S._ts || 0)) push();
-        else setSync('☁️ Salvo na sua conta');
+        else setSync('Salvo na sua conta');
         first = false;
         ready = true;
       },

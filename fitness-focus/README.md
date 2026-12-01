@@ -1,107 +1,117 @@
 # Fitness Focus
 
-Aplicativo web para **planejar treinos, acompanhar a dieta e controlar a hidratação**, com uma página de evolução muscular que mostra, em uma ilustração anatômica, o nível de cada músculo conforme os treinos são registrados.
+Aplicativo web para **planejar e executar treinos, acompanhar a dieta e controlar a hidratação**. Ao abrir, ele responde uma pergunta: *o que eu faço agora?* A tela Hoje mostra o treino do dia, a semana e as metas de comida e água, e o modo treino guia a execução série por série.
 
-Feito com HTML, CSS e JavaScript puros: não precisa de instalação, build nem servidor. Funciona no celular e no computador e já está preparado para virar um app (PWA) nas próximas etapas.
+Feito com HTML, CSS e JavaScript puros: não precisa de instalação, build nem servidor. Funciona no celular e no computador e pode ser instalado como app (PWA).
 
-| Início | Treino | Evolução |
+| Configuração inicial | Hoje | Treino |
 |:--:|:--:|:--:|
-| ![Início](docs/inicio.png) | ![Treino](docs/treino.png) | ![Evolução](docs/evolucao.png) |
+| ![Configuração inicial](docs/onboarding.png) | ![Hoje](docs/hoje.png) | ![Treino](docs/treino.png) |
 
-| Dieta | Água |
-|:--:|:--:|
-| ![Dieta](docs/dieta.png) | ![Água](docs/agua.png) |
+| Modo treino | Nutrição | Progresso |
+|:--:|:--:|:--:|
+| ![Modo treino](docs/modo-treino.png) | ![Nutrição](docs/nutricao.png) | ![Progresso](docs/progresso.png) |
 
-> As capturas foram geradas em um ambiente sem acesso à internet, por isso a fonte aparece diferente da usada no app.
+> As capturas usam dados de exemplo e foram geradas sem acesso à internet, por isso a fonte pode aparecer diferente da usada no app.
+
+## O que mudou na versão 2
+
+A versão 1 tinha seis abas lado a lado (Início, Treino, Evolução, Dieta, Água, Perfil). A versão 2 reorganiza o app pelo momento do dia:
+
+| Antes | Agora |
+|---|---|
+| Abria num formulário de configuração | Abre na tela **Hoje**; a configuração virou um **onboarding de 4 perguntas** |
+| Treinar e editar na mesma tela | **Modo treino** focado; a edição fica em "•••" em cada dia |
+| Sem cronômetro nem carga anterior | **Descanso automático** e **"Última vez"** pré-preenchida |
+| Objetivo de treino e de dieta independentes (podiam se contradizer) | **Objetivo único**: mudar o treino ajusta a dieta |
+| Duas estratégias marcadas como "Recomendada" | Só uma recomendação; as outras aparecem como alternativa |
+| Níveis em seis cores sem ordem | **Rampa de um só tom**, do claro ao escuro |
+| Pontos (+1, +2) como métrica principal | **Séries por semana × faixa-alvo** e **recordes** |
+| Dieta e Água em abas separadas | **Nutrição** com Comida e Água |
+| Seis abas com emojis | **Quatro abas** com ícones SVG; Perfil no avatar |
+
+Os dados da versão 1 continuam valendo: a chave de armazenamento é a mesma, os endereços antigos (`#inicio`, `#dieta`, `#agua`, `#evolucao`) redirecionam e, se treino e dieta estiverem com objetivos diferentes, a tela Hoje pergunta qual usar.
 
 ## Funcionalidades
 
-### Início: preferências e estratégia de treino
+### Configuração inicial
+- No primeiro acesso: objetivo, dias por semana, tempo por treino, experiência e (opcional) sexo, idade, peso e altura.
+- No fim, mostra a semana montada e as metas diárias, e gera o plano.
+- Pode ser refeita pelo Perfil.
 
-- Você informa **objetivo**, **dias de treino por semana**, **tempo por treino** e **experiência**. Se não mexer em mais nada, o app usa só os dias e o objetivo para definir a frequência de cada músculo (por exemplo, 2× por semana no ganho de massa).
-- Em **Estímulo por músculo**, cada grupo (pernas, costas, peito, ombros, braços e abdômen) tem um seletor de **quantas vezes por semana** estimular. As escolhas manuais têm prioridade na montagem da estratégia, e os músculos não alterados seguem o padrão automático. Há um botão para voltar ao automático.
-- O app calcula as séries semanais por músculo (volume), distribui os músculos pelos dias, espaça as sessões do mesmo músculo e corta exercícios se o dia passar do tempo escolhido.
-- A estratégia **Sob medida** é montada para as suas escolhas; as divisões clássicas (corpo todo, superiores/inferiores, empurrar/puxar/pernas, híbrido, por grupo) também aparecem, cada uma com a etiqueta **Recomendada**, **Possível** ou **Menos indicada** conforme a frequência que entrega em relação à desejada.
-- Uma **prévia da semana** mostra os dias e a duração estimada, com dicas personalizadas. O painel "O que dizem os estudos" resume as pesquisas usadas (referências na própria página).
+### Hoje
+- **Treino do dia** com um botão: "Começar", "Continuar" (se já houver séries feitas) ou o resumo, se o treino de hoje já foi finalizado.
+- **Semana** de segunda a domingo, com os dias treinados marcados.
+- **Anéis** de calorias, proteína e água. Tocar no anel de água registra 250 ml.
+- **Próximo passo**: quanto falta de proteína (e qual refeição do cardápio cobre) e o ritmo da água ("450 ml atrás do ritmo · 2 copos resolvem").
 
 ### Treino
-- Geração automática do plano ou montagem do zero.
-- Cada dia é uma **gaveta** que abre e fecha, com contador de exercícios concluídos.
-- **Ordem dos dias editável:** botões ▲ e ▼ em cada dia permitem reorganizar a semana depois de montada. Os nomes "Dia A, B, C…" são renumerados automaticamente e as séries já registradas acompanham o dia.
-- Para cada exercício: meta sugerida (séries × repetições e descanso, editáveis) e **uma linha por série** com caixa de conclusão, repetições feitas e carga em kg.
-- Descrição de **"Como fazer"** nos exercícios da base.
-- **Cardio** registra distância em km e tempo em minutos, em vez de carga.
-- Exercícios criados pelo usuário também contam para a evolução: o app sugere o grupo muscular pelo nome e permite trocá-lo.
+- A semana do plano, com o próximo dia destacado e "Começar" em cada dia.
+- **Modo treino** (tela cheia): um exercício por vez, meta, descanso, "Última vez", "Como fazer", e uma linha por série com botões ± grandes para repetições e carga. Os valores vêm pré-preenchidos (série anterior ou última sessão).
+- Ao concluir uma série, o **descanso** começa sozinho (com +15 s e pular) e o celular vibra no fim. Bater a melhor força estimada do exercício mostra **Recorde** na hora.
+- **Finalizar treino** mostra o resumo (séries, duração, volume, recordes), guarda no histórico, limpa as marcações do dia e avança para o próximo dia do plano.
+- **Editar** (botão "•••"): renomear, reordenar (▲▼), mudar séries, repetições e descanso, trocar o grupo de exercícios criados, adicionar e remover. Remover um dia ou apagar o plano pede um segundo toque.
+- **Treinos recentes** com data, séries, duração e recordes.
 
-### Evolução muscular
-- Ilustração anatômica frontal e posterior em preto e branco; cada grupo muscular é preenchido com a cor do seu nível.
-- **10 grupos:** peito, costas e trapézio, ombros, bíceps, tríceps, abdômen, quadríceps, posterior de coxa, glúteos e panturrilhas.
-- **6 níveis**, com cores próprias: Sem treino, Iniciante, Básico, Intermediário, Avançado e Elite.
-- A pontuação considera a **força demonstrada**, não só as repetições: o app estima a carga máxima para 1 repetição (1RM, fórmula de Epley) e compara com o melhor registro do exercício. Séries com carga muito leve valem 0, e bater um novo recorde rende ponto extra. Em exercícios com peso do corpo (flexão, barra fixa, prancha…), o app usa automaticamente uma fração do peso do Perfil como carga; o campo de kg vira apenas "carga extra" opcional.
-- A evolução é guardada separadamente do plano de treino e continua ao trocar de treino.
+### Ajustar plano
+- Objetivo, dias, tempo e experiência. Mudar o objetivo também ajusta a meta de comida.
+- **Frequência por músculo** (recolhida por padrão): automática ou escolhida manualmente.
+- **Estratégias** (sob medida, corpo todo, superiores/inferiores, empurrar/puxar/pernas, híbrido, por grupo) avaliadas pela frequência que entregam. Só uma recebe "Recomendada".
+- Prévia da semana, dicas e o painel "O que dizem os estudos".
 
-### Dieta
-- Registro de alimentos por refeição (base com alimentos comuns e opção de informar valores próprios).
-- Cálculo de **calorias, proteínas, carboidratos e gorduras** do dia, comparados às metas do perfil, com barras de progresso, distribuição percentual e mensagens de análise.
-- **Plano de refeições** (3 a 6 por dia) com horários distribuídos entre o despertar e o horário de dormir e divisão sugerida de macros.
-- **Cardápio automático do dia:** gera as refeições com alimentos e quantidades em gramas, calculadas a partir das metas do perfil (calorias, proteínas, carboidratos e gorduras), do objetivo (perder gordura, manter ou ganhar massa), da preferência alimentar (sem restrição, vegetariano ou sem lactose), do número de refeições e dos horários de acordar e dormir.
-- Botões para gerar outro cardápio, gerar 7 dias de uma vez, **trocar uma refeição** e **registrar a refeição** no diário (com opção de desfazer). Se o perfil mudar, o app avisa que o cardápio ficou desatualizado.
-- O cardápio é uma sugestão baseada em valores médios de alimentos e não substitui o acompanhamento de um nutricionista.
+### Nutrição
+- **Comida**: calorias restantes, barras de proteína, carboidrato e gordura, análise do dia.
+- **Cardápio do dia** gerado a partir das metas, do objetivo, da preferência alimentar e dos horários. Cada refeição tem **"Comi isso"** (registra tudo com um toque e pode ser desfeito) e "Trocar". Também gera 7 dias de uma vez.
+- **Registrar alimento** com busca por nome, atalhos para alimentos recentes e opção de informar valores próprios.
+- **Água**: medidor, ritmo do dia, registro rápido (150 a 500 ml ou valor livre), histórico com desfazer, meta editável e lembretes a cada 15 a 60 minutos.
 - Navegação por data.
 
-### Água
-- Medidor circular de hidratação com classificação (de "Muito baixa" a "Meta atingida") e comparação com o ritmo esperado para o horário.
-- Registro rápido (150, 250, 350 e 500 ml, ou valor livre), com histórico do dia e opção de desfazer.
-- **Meta diária** editável, com sugestão baseada no peso e na atividade.
-- **Lembretes** a cada 15, 30, 45 ou 60 minutos, com cálculo de quanto beber em cada aviso para atingir a meta no período em que o usuário está acordado.
+### Progresso
+- **Séries por semana × faixa-alvo** por grupo (últimos 7 dias). A faixa vem do mesmo cálculo de volume do planejamento, e o app aponta o grupo mais abaixo dela.
+- **Recordes recentes** com a força estimada (1RM).
+- **Nível por músculo**: ilustração anatômica colorida numa rampa de um só tom, detalhe do músculo selecionado e lista dos 10 grupos.
+- A pontuação considera a força demonstrada (1RM pela fórmula de Epley comparado com o melhor registro). Séries com carga muito leve não contam para o nível.
 
 ### Perfil
-- Sexo, idade, peso, altura, nível de atividade, objetivo da dieta, preferência alimentar e horários de acordar e dormir.
-- Metas diárias calculadas automaticamente (metabolismo basal pela fórmula de Mifflin-St Jeor, calorias, macros e água).
+- Nome (opcional), sexo, idade, peso, altura, atividade, objetivo da dieta, preferência alimentar e horários.
+- Metas diárias calculadas (Mifflin-St Jeor), atalho para o plano, refazer a configuração e onde os dados estão salvos.
 
 ## Ferramentas e tecnologias
 
 | Área | O que foi usado |
 |---|---|
-| Interface | HTML5, CSS3 (variáveis, grid, flexbox, tema claro e escuro automático) |
-| Lógica | JavaScript (ES6+) sem frameworks nem dependências |
-| Gráficos | SVG gerado por código (medidor de água e ilustração anatômica interativa) |
+| Interface | HTML5, CSS3 (variáveis, grid, flexbox, `color-mix`, tema claro e escuro automático) |
+| Lógica | JavaScript (ES2020) sem frameworks nem dependências |
+| Gráficos | SVG gerado por código (anéis, medidor de água, ilustração anatômica, ícones) |
 | Armazenamento | `localStorage` do navegador |
-| Lembretes | Notification API e avisos dentro da página |
+| App instalável | Web App Manifest e Service Worker (`sw.js`) |
+| Lembretes | Notification API, avisos dentro da página e vibração no fim do descanso |
 | Tipografia | Google Fonts (Barlow e Barlow Semi Condensed) |
-| Tratamento da imagem | Python com OpenCV e Pillow |
-
-## Como foi construído
-
-1. **Requisitos em etapas:** começou como site, com treino, dieta e água, e foi evoluindo por conversa: séries com carga e repetições, lembretes de água, estratégias de treino, evolução muscular e persistência dos dados.
-2. **Cálculos nutricionais e de hidratação:** Mifflin-St Jeor para o gasto energético, proteína por kg de peso conforme o objetivo, gordura por kg e carboidratos pelo restante das calorias.
-3. **Estratégias de treino:** o planejamento parte do volume semanal por músculo (objetivo, nível e prioridade), divide em sessões conforme a frequência escolhida e respeita o tempo por treino. Divisões clássicas usam modelos de dia fixos; a "sob medida" é calculada por `planAuto`. As etiquetas comparam a frequência entregue com a pedida.
-4. **Sistema de níveis:** cada série concluída vira pontos para o grupo muscular do exercício. A comparação com o 1RM estimado evita que repetições com carga muito leve façam o nível subir.
-5. **Ilustração anatômica:** a imagem de base passou por limpeza (remoção de textos e linhas), conversão para tons de cinza e fundo transparente. Depois, cada grupo muscular foi mapeado como polígonos SVG sobre a imagem, o que permite colorir e tocar em cada músculo.
-6. **Código organizado em três camadas:** `index.html` (estrutura), `css/style.css` (visual) e `js/app.js` (lógica, dados e telas), todos formatados e comentados em português. O guia [docs/COMO-FUNCIONA.md](docs/COMO-FUNCIONA.md) explica o funcionamento passo a passo.
-
-O projeto foi desenvolvido com apoio do Claude, da Anthropic.
 
 ## Como executar
 
 Não há dependências. Escolha uma das opções:
 
-- **Direto no navegador:** abra o arquivo `index.html`.
+- **Direto no navegador:** abra o arquivo `index.html`. (A instalação como app só funciona pelas opções abaixo.)
 - **VS Code:** instale a extensão *Live Server*, clique com o botão direito em `index.html` e escolha *Open with Live Server*.
 - **Terminal:** na pasta do projeto, rode `python -m http.server 8000` e acesse `http://localhost:8000`.
 
 ### Publicar no GitHub Pages
-No repositório, vá em **Settings → Pages**, escolha a branch `main` e a pasta `/ (root)`. O site fica disponível em `https://SEU-USUARIO.github.io/fitness-focus/`.
+No repositório, vá em **Settings → Pages**, escolha a branch `main` e a pasta `/ (root)`. O site fica disponível em `https://SEU-USUARIO.github.io/fitness-focus/`. Pelo celular, use "Adicionar à tela inicial" para instalar.
+
+Ao publicar uma nova versão, aumente o número em `CACHE` no `sw.js` para os aparelhos baixarem os arquivos novos.
 
 ## Estrutura
 
 ```
 fitness-focus/
-├── index.html          estrutura da página
-├── css/style.css       estilos e temas
-├── js/app.js           lógica, dados, cálculos e telas
-├── assets/anatomia.webp  ilustração anatômica tratada
-├── docs/               capturas de tela do README
+├── index.html             estrutura da página
+├── manifest.webmanifest   nome, ícones e cores do app instalado
+├── sw.js                  guarda os arquivos para abrir sem internet
+├── css/style.css          estilos e temas
+├── js/app.js              lógica, dados, cálculos e telas
+├── assets/                ilustração anatômica e ícones do app
+├── docs/                  capturas de tela e guia COMO-FUNCIONA.md
 └── README.md
 ```
 
@@ -115,7 +125,9 @@ fitness-focus/
 ## Próximos passos
 
 - Conta de usuário e sincronização entre aparelhos.
-- Base de alimentos maior, com busca.
-- Histórico e gráficos de evolução (peso, cargas, calorias, água).
-- Cronômetro de descanso e vídeos dos exercícios.
-- Instalação como app (PWA) e lembretes em segundo plano.
+- Base de alimentos maior.
+- Gráficos de evolução no tempo (peso, cargas, calorias, água).
+- Vídeos dos exercícios.
+- Lembretes em segundo plano (notificações push).
+
+O projeto foi desenvolvido com apoio do Claude, da Anthropic.

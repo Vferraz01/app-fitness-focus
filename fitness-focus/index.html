@@ -4,15 +4,30 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Fitness Focus</title>
+<meta name="description" content="Treino, dieta e hidratação em um só lugar.">
+<!-- Instalação como app (PWA): nome, ícones e cor da barra do sistema -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d8a6b">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@600;700&display=swap" rel="stylesheet">
 <!-- Visual (cores, tamanhos, modo escuro) -->
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-<!-- O HTML é quase vazio de propósito: o JavaScript (js/app.js) preenche <main> e <nav> conforme a página escolhida. -->
-<div class="wrap"><header><h1>Fitness Focus</h1><p class="sub" id="sub"></p><p class="sub" id="sync" style="font-size:13px;margin-top:-8px"></p></header><main id="main"></main> <!-- aqui aparece cada página (Início, Treino, Evolução...) --></div>
-<div id="toast" hidden></div> <!-- avisos rápidos (lembrete de água, mensagens) -->
-<nav id="nav"></nav> <!-- menu de baixo, desenhado pelo JavaScript -->
+<!-- O HTML é quase vazio de propósito: o JavaScript (js/app.js) preenche o cabeçalho, <main> e <nav>. -->
+<div class="wrap">
+  <header id="top">
+    <span id="back"></span>
+    <div class="ttl"><p class="sub sm" id="sub"></p><h1 id="ttl">Fitness Focus</h1></div>
+    <a href="#perfil" class="av" id="av" aria-label="Perfil e metas"></a>
+  </header>
+  <main id="main"></main> <!-- aqui aparece cada página (Hoje, Treino, Nutrição...) -->
+</div>
+<div id="toast" role="status" hidden></div> <!-- avisos rápidos (lembrete de água, mensagens) -->
+<nav id="nav" aria-label="Menu principal"></nav> <!-- menu de baixo, desenhado pelo JavaScript -->
 <!-- Lógica do aplicativo: dados, cálculos, páginas e eventos -->
 <script src="js/app.js"></script>
 </body>
