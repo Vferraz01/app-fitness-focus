@@ -16,11 +16,13 @@ Feito com HTML, CSS e JavaScript puros: não precisa de instalação, build nem 
 
 ## Funcionalidades
 
-### Início: estratégia de treino
-- Escolha do **objetivo** (ganho de massa, força, emagrecimento ou resistência) e dos **dias por semana** (2 a 6).
-- Lista das **estratégias de divisão** disponíveis para o número de dias escolhido: corpo todo, superiores e inferiores, empurrar/puxar/pernas, híbrido e divisão por grupo muscular.
-- Cada estratégia recebe uma etiqueta (**Recomendada**, **Possível** ou **Menos indicada**) com a explicação, baseada na frequência semanal de treino de cada músculo e em revisões científicas (referências na própria página).
-- O objetivo define séries, repetições e descanso; emagrecimento e resistência incluem cardio no fim do treino.
+### Início: preferências e estratégia de treino
+
+- Você informa **objetivo**, **dias de treino por semana**, **tempo por treino** e **experiência**. Se não mexer em mais nada, o app usa só os dias e o objetivo para definir a frequência de cada músculo (por exemplo, 2× por semana no ganho de massa).
+- Em **Estímulo por músculo**, cada grupo (pernas, costas, peito, ombros, braços e abdômen) tem um seletor de **quantas vezes por semana** estimular. As escolhas manuais têm prioridade na montagem da estratégia, e os músculos não alterados seguem o padrão automático. Há um botão para voltar ao automático.
+- O app calcula as séries semanais por músculo (volume), distribui os músculos pelos dias, espaça as sessões do mesmo músculo e corta exercícios se o dia passar do tempo escolhido.
+- A estratégia **Sob medida** é montada para as suas escolhas; as divisões clássicas (corpo todo, superiores/inferiores, empurrar/puxar/pernas, híbrido, por grupo) também aparecem, cada uma com a etiqueta **Recomendada**, **Possível** ou **Menos indicada** conforme a frequência que entrega em relação à desejada.
+- Uma **prévia da semana** mostra os dias e a duração estimada, com dicas personalizadas. O painel "O que dizem os estudos" resume as pesquisas usadas (referências na própria página).
 
 ### Treino
 - Geração automática do plano ou montagem do zero.
@@ -35,7 +37,7 @@ Feito com HTML, CSS e JavaScript puros: não precisa de instalação, build nem 
 - Ilustração anatômica frontal e posterior em preto e branco; cada grupo muscular é preenchido com a cor do seu nível.
 - **10 grupos:** peito, costas e trapézio, ombros, bíceps, tríceps, abdômen, quadríceps, posterior de coxa, glúteos e panturrilhas.
 - **6 níveis**, com cores próprias: Sem treino, Iniciante, Básico, Intermediário, Avançado e Elite.
-- A pontuação considera a **força demonstrada**, não só as repetições: o app estima a carga máxima para 1 repetição (1RM, fórmula de Epley) e compara com o melhor registro do exercício. Séries com carga muito leve valem 0, e bater um novo recorde rende ponto extra. Em exercícios com peso do corpo, uma fração do peso do usuário entra no cálculo.
+- A pontuação considera a **força demonstrada**, não só as repetições: o app estima a carga máxima para 1 repetição (1RM, fórmula de Epley) e compara com o melhor registro do exercício. Séries com carga muito leve valem 0, e bater um novo recorde rende ponto extra. Em exercícios com peso do corpo (flexão, barra fixa, prancha…), o app usa automaticamente uma fração do peso do Perfil como carga; o campo de kg vira apenas "carga extra" opcional.
 - A evolução é guardada separadamente do plano de treino e continua ao trocar de treino.
 
 ### Dieta
@@ -73,7 +75,7 @@ Feito com HTML, CSS e JavaScript puros: não precisa de instalação, build nem 
 
 1. **Requisitos em etapas:** começou como site, com treino, dieta e água, e foi evoluindo por conversa: séries com carga e repetições, lembretes de água, estratégias de treino, evolução muscular e persistência dos dados.
 2. **Cálculos nutricionais e de hidratação:** Mifflin-St Jeor para o gasto energético, proteína por kg de peso conforme o objetivo, gordura por kg e carboidratos pelo restante das calorias.
-3. **Estratégias de treino:** cada estratégia é uma lista de dias, e cada dia é um modelo que define quantos exercícios de cada grupo muscular entram. A indicação por objetivo usa a frequência semanal de cada músculo e as revisões científicas sobre frequência de treino.
+3. **Estratégias de treino:** o planejamento parte do volume semanal por músculo (objetivo, nível e prioridade), divide em sessões conforme a frequência escolhida e respeita o tempo por treino. Divisões clássicas usam modelos de dia fixos; a "sob medida" é calculada por `planAuto`. As etiquetas comparam a frequência entregue com a pedida.
 4. **Sistema de níveis:** cada série concluída vira pontos para o grupo muscular do exercício. A comparação com o 1RM estimado evita que repetições com carga muito leve façam o nível subir.
 5. **Ilustração anatômica:** a imagem de base passou por limpeza (remoção de textos e linhas), conversão para tons de cinza e fundo transparente. Depois, cada grupo muscular foi mapeado como polígonos SVG sobre a imagem, o que permite colorir e tocar em cada músculo.
 6. **Código organizado em três camadas:** `index.html` (estrutura), `css/style.css` (visual) e `js/app.js` (lógica, dados e telas), todos formatados e comentados em português. O guia [docs/COMO-FUNCIONA.md](docs/COMO-FUNCIONA.md) explica o funcionamento passo a passo.
@@ -87,6 +89,9 @@ Não há dependências. Escolha uma das opções:
 - **Direto no navegador:** abra o arquivo `index.html`.
 - **VS Code:** instale a extensão *Live Server*, clique com o botão direito em `index.html` e escolha *Open with Live Server*.
 - **Terminal:** na pasta do projeto, rode `python -m http.server 8000` e acesse `http://localhost:8000`.
+
+### Publicar no GitHub Pages
+No repositório, vá em **Settings → Pages**, escolha a branch `main` e a pasta `/ (root)`. O site fica disponível em `https://SEU-USUARIO.github.io/fitness-focus/`.
 
 ## Estrutura
 

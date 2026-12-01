@@ -35,14 +35,29 @@ const ymd = (d) => d.toLocaleDateString('sv-SE');
 // O ESTADO: toda a memória do aplicativo.
 //   profile  → dados do perfil (sexo, idade, peso, altura, atividade, objetivo...)
 //   plan     → o treino: lista de dias, cada dia com sua lista de exercícios
-//   wp       → escolhas feitas no Início (objetivo do treino, dias, estratégia)
+//   wp       → escolhas feitas no Início (objetivo, dias, frequência por músculo, tempo, nível, prioridade, estratégia)
 //   diet     → alimentos consumidos, por data
 //   water    → registros de água, por data
 // (outros campos são criados logo abaixo: rem, dd, best, e1, bd, menu)
 let S = {
-  profile: { sexo: 'm', idade: 30, peso: 75, altura: 175, ativ: 1.55, obj: 'manter' },
+  profile: {
+    sexo: 'm',
+    idade: 30,
+    peso: 75,
+    altura: 175,
+    ativ: 1.55,
+    obj: 'manter',
+  },
   plan: [],
-  wp: { goal: 'hipertrofia', loc: 'academia', days: 4 },
+  wp: {
+    goal: 'hipertrofia',
+    loc: 'academia',
+    days: 4,
+    time: 60,
+    level: 'intermediario',
+    freqs: {},
+    strat: 'auto',
+  },
   diet: {},
   water: {},
 };
@@ -59,6 +74,9 @@ try {
 //   e1   → força máxima estimada (1RM) por exercício
 //   bd   → dia em que cada exercício bateu recorde
 //   menu → cardápio sugerido, por data
+// Preferências de treino adicionadas depois (frequência por músculo, tempo, nível, músculo prioritário).
+S.wp = Object.assign({ time: 60, level: 'intermediario' }, S.wp);
+S.wp.freqs = S.wp.freqs || {};
 S.rem = S.rem || { on: false, iv: 30 };
 S.dd = S.dd || {};
 S.best = S.best || {};
@@ -278,38 +296,46 @@ function calc() {
   };
 }
 
-// GERAR TREINO: monta S.plan (a lista de dias) conforme objetivo, dias e estratégia escolhidos no Início.
+// GERAR TREINO: monta S.plan (a lista de dias) a partir do planejamento semanal (buildPlan),
+// que considera objetivo, dias, frequência por músculo, tempo, nível e estratégia escolhidos no Início.
 function gen() {
-  // Lê as escolhas do Início e a prescrição do objetivo (séries, repetições, descanso).
-  const { goal, loc, days } = S.wp,
+  const { goal } = S.wp,
     [, sets, reps, rest] = GOALS[goal],
     cnt = {},
-    L = 'ABCDEF';
-  // Para cada dia da estratégia escolhida, monta a lista de exercícios.
-  S.plan = STR[S.wp.strat].s(days).map((t, i) => {
-    const [nm, gs] = TPL[t],
-      items = [];
-    // Para cada grupo muscular do modelo de dia, pega a quantidade pedida de exercícios.
+    L = 'ABCDEF',
+    P = buildPlan(S.wp);
+  // Para cada dia planejado, monta a lista de exercícios.
+  S.plan = P.days.map((day, i) => {
+    const items = [];
+    // Para cada músculo do dia, pega a quantidade planejada de exercícios.
     // `cnt` lembra onde parou em cada grupo, assim os dias seguintes usam exercícios diferentes.
-    for (const g in gs) {
+    for (const g of MG) {
+      const q = day.g[g] || 0;
+      if (!q) continue;
       const pool = EX.filter((e) => e[1] === g),
         o = cnt[g] || 0;
       let n = 0;
-      for (let k = 0; n < gs[g] && k < pool.length; k++) {
+      for (let k = 0; n < q && k < pool.length; k++) {
         const e = pool[(o + k) % pool.length];
         if (!items.some((x) => x.n === e[0])) {
           items.push({ n: e[0], s: sets, r: reps, rest, done: false });
           n++;
         }
       }
-      cnt[g] = o + gs[g];
+      cnt[g] = o + q;
     }
     // Emagrecimento e resistência terminam o treino com cardio.
     if (goal === 'emagrecimento' || goal === 'resistencia') {
       const c = EX.filter((e) => e[1] === 'cardio');
-      items.push({ n: c[i % c.length][0], s: 1, r: '15–20 min', rest: 0, done: false });
+      items.push({
+        n: c[i % c.length][0],
+        s: 1,
+        r: '15–20 min',
+        rest: 0,
+        done: false,
+      });
     }
-    return { name: 'Dia ' + L[i] + ' · ' + nm, items };
+    return { name: 'Dia ' + L[i] + ' · ' + day.name, items };
   });
   // Guarda o treino gerado.
   save();
@@ -417,12 +443,21 @@ const exDone = (x) => {
   return x.s > 0 && Array.from({ length: x.s }, (_, j) => l[j] && l[j].d).every(Boolean);
 };
 // Desenha as linhas de série de um exercício: caixa de marcar, repetições feitas e carga (kg) ou distância (km) no cardio.
-const setRows = (x, di, i) =>
-  Array.from({ length: x.s }, (_, j) => {
-    const g = (x.log || [])[j] || {},
-      a = `data-d="${di}" data-i="${i}" data-j="${j}"`;
-    return `<div class="set${g.d ? ' on' : ''}"><input type="checkbox" data-f="sd" ${a}${g.d ? ' checked' : ''} aria-label="Série ${j + 1} feita"><span>Série ${j + 1}${g.d ? ` <small style="color:${g.xp > 0 ? 'var(--ok)' : 'var(--warn)'}">${g.xp > 0 ? '+' + r1(g.xp) + ' pts' : 'carga leve: 0 pts'}</small>` : ''}</span><input type="number" min="0" inputmode="numeric" data-f="sl" data-k="r" ${a} placeholder="${esc(x.r)}" value="${g.r ?? ''}" aria-label="${isC(x) ? 'Tempo em minutos' : 'Repetições feitas'}">${isC(x) ? (isDist(x) ? `<input type="number" min="0" step="0.1" data-f="sl" data-k="w" ${a} placeholder="km" value="${g.w ?? ''}" aria-label="Distância em km">` : '<span></span>') : `<input type="number" min="0" step="0.5" data-f="sl" data-k="w" ${a} placeholder="kg" value="${g.w ?? ''}" aria-label="Carga em kg">`}</div>`;
-  }).join('');
+const setRows = (x, di, i) => {
+  // Exercício com o peso do corpo: a carga vem do Perfil; o campo de kg vira "carga extra" (opcional).
+  const bw = !isC(x) && bwFrac(x) ? Math.round(bwLoad(x) * 10) / 10 : 0,
+    info = bw
+      ? `<p class="sub" style="margin:0 0 6px;font-size:14px">Peso do corpo no Perfil: <b>${+S.profile.peso || 70} kg</b>${+S.profile.peso ? '' : ' (padrão — preencha no Perfil)'} · carga considerada: <b>≈ ${bw} kg</b>. Use o campo de kg só se houver carga extra (colete, anilha).</p>`
+      : '';
+  return (
+    info +
+    Array.from({ length: x.s }, (_, j) => {
+      const g = (x.log || [])[j] || {},
+        a = `data-d="${di}" data-i="${i}" data-j="${j}"`;
+      return `<div class="set${g.d ? ' on' : ''}"><input type="checkbox" data-f="sd" ${a}${g.d ? ' checked' : ''} aria-label="Série ${j + 1} feita"><span>Série ${j + 1}${g.d ? ` <small style="color:${g.xp > 0 ? 'var(--ok)' : 'var(--warn)'}">${g.xp > 0 ? '+' + r1(g.xp) + ' pts' : 'carga leve: 0 pts'}</small>` : ''}</span><input type="number" min="0" inputmode="numeric" data-f="sl" data-k="r" ${a} placeholder="${esc(x.r)}" value="${g.r ?? ''}" aria-label="${isC(x) ? 'Tempo em minutos' : 'Repetições feitas'}">${isC(x) ? (isDist(x) ? `<input type="number" min="0" step="0.1" data-f="sl" data-k="w" ${a} placeholder="km" value="${g.w ?? ''}" aria-label="Distância em km">` : '<span></span>') : `<input type="number" min="0" step="0.5" data-f="sl" data-k="w" ${a} placeholder="${bw ? '+ kg extra' : 'kg'}" value="${g.w ?? ''}" aria-label="${bw ? 'Carga extra em kg' : 'Carga em kg'}">`}</div>`;
+    }).join('')
+  );
+};
 // Converte um horário "07:30" em minutos desde meia-noite (450). Facilita as contas de horário.
 const mn = (s) => {
   const [a, b] = (s || '0:0').split(':');
@@ -678,7 +713,7 @@ function genMeal(type, t, sd, goal) {
     const cr = pk(P.carb, 3);
     add(cr, cg(cr, left('c'), 40, 450), 'C');
     add('Azeite de oliva', cl(Math.round(left('f')), 3, goal === 'perder' ? 8 : 15), 'O');
-  // Café da manhã: fruta, proteína (ovo, queijo, iogurte ou whey) e carboidrato (pão ou aveia).
+    // Café da manhã: fruta, proteína (ovo, queijo, iogurte ou whey) e carboidrato (pão ou aveia).
   } else if (type === 'cafe') {
     const fr = pk(P.fruit, 1);
     add(fr, fruitG(fr), 'F');
@@ -686,7 +721,7 @@ function genMeal(type, t, sd, goal) {
     if (pr) add(pr, pg(pr, left('p'), 50, 300), 'P');
     const cr = pk(P.cafeC, 2);
     add(cr, cg(cr, left('c'), 30, 200), 'C');
-  // Lanche: fruta, castanhas/pasta de amendoim (exceto para perder gordura), proteína e carboidrato se faltar.
+    // Lanche: fruta, castanhas/pasta de amendoim (exceto para perder gordura), proteína e carboidrato se faltar.
   } else if (type === 'snack') {
     const fr = pk(P.fruit, 0);
     add(fr, fruitG(fr), 'F');
@@ -749,7 +784,14 @@ function genMenu(dt, vv) {
             : 'snack',
       t = { k: c.kcal * s, p: c.prot * s, c: c.carb * s, f: c.fat * s },
       seed = dn + vv * 7 + i * 3;
-    return { name: x, time: hm(t0 + st * i), type, t, seed, items: genMeal(type, t, seed, goal) };
+    return {
+      name: x,
+      time: hm(t0 + st * i),
+      type,
+      t,
+      seed,
+      items: genMeal(type, t, seed, goal),
+    };
   });
   // Ajuste de calorias (até 3 tentativas): se o total ficou longe da meta, aumenta ou diminui só os carboidratos.
   for (let r = 0; r < 3; r++) {
@@ -829,9 +871,177 @@ const opts = (a, sel) =>
     )
     .join('');
 
+// ===== PLANEJAMENTO DA SEMANA ================================================
+// Músculos considerados no planejamento (mesmos nomes da lista EX), dos maiores para os menores.
+const MG = ['pernas', 'costas', 'peito', 'ombros', 'braços', 'core'];
+const MGN = {
+  pernas: 'Pernas',
+  costas: 'Costas',
+  peito: 'Peito',
+  ombros: 'Ombros',
+  braços: 'Braços',
+  core: 'Abdômen',
+};
+// Nível de experiência: nome e multiplicador do volume semanal (iniciantes se recuperam com menos volume).
+const LVLS = {
+  iniciante: ['Iniciante', 0.7],
+  intermediario: ['Intermediário', 1],
+  avancado: ['Avançado', 1.25],
+};
+// Séries semanais por músculo para um praticante intermediário, conforme o objetivo.
+// Valores práticos baseados nas pesquisas citadas na página Início (não são uma prescrição médica).
+const VOLW = { hipertrofia: 12, forca: 10, emagrecimento: 9, resistencia: 9 };
+// Braços e abdômen já recebem trabalho indireto dos exercícios compostos, então pedem menos séries diretas.
+const VOLM = { braços: 0.8, core: 0.6 };
+// Músculos que combinam bem no mesmo dia (usado para agrupar os treinos da divisão sob medida).
+const SYN = {
+  peito: ['ombros', 'braços'],
+  costas: ['braços'],
+  ombros: ['peito'],
+  braços: ['costas', 'peito', 'ombros'],
+  pernas: ['core'],
+  core: ['pernas'],
+};
+// Séries semanais desejadas para um músculo (objetivo × nível × ajuste do músculo).
+const weekly = (w, g) => VOLW[w.goal] * LVLS[w.level || 'intermediario'][1] * (VOLM[g] || 1);
+// Frequência PADRÃO (vezes por semana por músculo), definida só pelos dias e pelo objetivo:
+//   ganho de massa → 2× (meta-análise de 2016: 2× supera 1×; 3× vs 2× indefinido)
+//   força → 3× com 3 ou 6 dias (corpo todo / divisão repetida), senão 2×
+//   emagrecimento e resistência → corpo todo a cada treino até 3 dias, senão 2×
+function autoFreq(w) {
+  if (w.goal === 'hipertrofia') return 2;
+  if (w.goal === 'forca') return w.days === 3 || w.days === 6 ? 3 : 2;
+  return w.days <= 3 ? w.days : 2;
+}
+// Frequência desejada por músculo: a escolhida manualmente pelo usuário (w.freqs) tem prioridade;
+// quem não foi alterado usa o padrão automático. Nunca passa do número de dias.
+function wantFreq(w) {
+  const f = {};
+  for (const g of MG) f[g] = Math.min(w.days, (w.freqs || {})[g] || autoFreq(w));
+  return f;
+}
+// Duração estimada de um dia (min): aquecimento + séries (execução ~45 s + descanso) + cardio, se houver.
+function dayMin(day, w) {
+  const [, sets, , rest] = GOALS[w.goal],
+    n = Object.values(day.g).reduce((a, b) => a + b, 0);
+  return Math.round(
+    6 +
+      n * sets * (0.75 + rest / 60) +
+      (w.goal === 'emagrecimento' || w.goal === 'resistencia' ? 15 : 0)
+  );
+}
+// Reduz exercícios do dia (começando pelo músculo com mais exercícios) até caber no tempo escolhido.
+function fitTime(day, w) {
+  let cut = false;
+  while (dayMin(day, w) > w.time) {
+    const g = MG.filter((x) => day.g[x] > 1).sort((a, b) => day.g[b] - day.g[a])[0];
+    if (!g) break;
+    day.g[g]--;
+    cut = true;
+  }
+  return cut;
+}
+// Dá um nome ao dia conforme os músculos treinados (ex.: "Superiores", "Peito + Ombros").
+function nameDay(day) {
+  const k = MG.filter((g) => day.g[g])
+    .sort()
+    .join(',');
+  if (MG.every((g) => day.g[g])) return 'Corpo todo';
+  if (k === 'braços,costas,ombros,peito') return 'Superiores';
+  if (k === 'core,pernas') return 'Inferiores';
+  if (k === 'pernas') return 'Pernas';
+  if (k === 'ombros,peito' || k === 'braços,ombros,peito') return 'Empurrar';
+  if (k === 'braços,costas') return 'Puxar';
+  const l = MG.filter((g) => day.g[g]).map((g) => MGN[g]);
+  return l.length > 3 ? l.slice(0, 2).join(' + ') + ' e mais' : l.join(' + ');
+}
+// Todas as combinações de n dias escolhidos entre d dias (d ≤ 6, então a lista é pequena).
+function combos(d, n, s = 0, cur = []) {
+  if (cur.length === n) return [cur];
+  const out = [];
+  for (let i = s; i <= d - (n - cur.length); i++) out.push(...combos(d, n, i + 1, [...cur, i]));
+  return out;
+}
+// Resumo do plano: quantas vezes e quantas séries por semana cada músculo recebe.
+function summarize(days, w) {
+  const sp = GOALS[w.goal][1],
+    freq = {},
+    vol = {};
+  for (const g of MG) freq[g] = vol[g] = 0;
+  days.forEach((d) => {
+    for (const g in d.g) {
+      freq[g]++;
+      vol[g] += d.g[g] * sp;
+    }
+  });
+  return { freq, vol };
+}
+// Divisão SOB MEDIDA: distribui os músculos pelos dias para cumprir a frequência desejada,
+// espaçando as sessões do mesmo músculo ao longo da semana, equilibrando a carga de cada dia
+// e juntando músculos que trabalham bem juntos.
+function planAuto(w) {
+  const d = w.days,
+    f = wantFreq(w),
+    sp = GOALS[w.goal][1],
+    days = Array.from({ length: d }, () => ({ g: {} })),
+    load = Array(d).fill(0),
+    pos = Array.from({ length: d }, (_, i) => (i * 7) / d);
+  // Músculos com maior frequência são colocados primeiro.
+  const order = [...MG].sort((a, b) => f[b] - f[a] || MG.indexOf(a) - MG.indexOf(b));
+  for (const g of order) {
+    const n = f[g],
+      // exercícios por sessão = séries semanais ÷ sessões ÷ séries por exercício (entre 1 e 4)
+      q = Math.max(1, Math.min(4, Math.round(weekly(w, g) / n / sp)));
+    let best = null;
+    for (const c of combos(d, n)) {
+      // Penaliza espaçamentos irregulares e sessões a menos de 2 dias de distância (recuperação).
+      let sc = 0;
+      c.forEach((di, k) => {
+        const nx = k + 1 < n ? pos[c[k + 1]] : pos[c[0]] + 7,
+          gap = nx - pos[di];
+        sc += Math.abs(gap - 7 / n) + (gap < 2 && n > 1 ? 3 : 0);
+      });
+      // Prefere dias menos carregados e dias com músculos sinérgicos.
+      c.forEach((di) => {
+        sc += 0.6 * load[di];
+        sc -= 0.8 * (SYN[g] || []).filter((x) => days[di].g[x]).length;
+      });
+      if (!best || sc < best.sc) best = { c, sc };
+    }
+    best.c.forEach((di) => {
+      days[di].g[g] = q;
+      load[di] += q;
+    });
+  }
+  return days;
+}
+// Divisão por MODELO FIXO (corpo todo, superiores/inferiores, etc.): usa as contagens de TPL.
+function planTpl(w) {
+  return STR[w.strat].s(w.days).map((t) => ({ g: { ...TPL[t][1] }, tpl: TPL[t][0] }));
+}
+// Monta o plano da semana: dias, músculos por dia, tempo estimado, frequência e séries por músculo.
+function buildPlan(w) {
+  const days = w.strat === 'auto' || !STR[w.strat] ? planAuto(w) : planTpl(w);
+  let cut = false;
+  days.forEach((d) => {
+    if (fitTime(d, w)) cut = true;
+    d.name = d.tpl || nameDay(d);
+    d.min = dayMin(d, w);
+  });
+  // over = algum dia continua acima do tempo escolhido mesmo com 1 exercício por músculo.
+  const over = days.some((d) => d.min > w.time);
+  return { days, cut, over, ...summarize(days, w) };
+}
+
 // Estratégias de divisão do treino: n = nome, d = dias possíveis por semana,
 // s = função que devolve a lista de modelos de dia (de TPL), t = descrição.
+// A estratégia "auto" não usa modelos: o app monta a divisão com planAuto.
 const STR = {
+  auto: {
+    n: 'Sob medida (montada para você)',
+    d: [2, 3, 4, 5, 6],
+    t: 'O app distribui os músculos pelos dias para cumprir a frequência, o tempo e o nível que você escolheu.',
+  },
   full: {
     n: 'Corpo todo (full body)',
     d: [2, 3, 4],
@@ -863,71 +1073,178 @@ const STR = {
     t: 'Um grupo muscular principal por dia, no estilo de divisão clássica.',
   },
 };
-// Quantas vezes por semana cada músculo é treinado em cada estratégia (com d dias).
-const FQ = { full: (d) => d, ul: (d) => d / 2, ppl: (d) => d / 3, hib: () => 2, grp: () => 1 };
 // Textos das etiquetas de indicação.
 const BL = { rec: 'Recomendada', ok: 'Possível', low: 'Menos indicada' };
-// Indica se uma estratégia é Recomendada, Possível ou Menos indicada para o objetivo, com base na frequência semanal.
-function rate(g, k, d) {
-  const f = FQ[k](d);
-  if (f < 2)
-    return g === 'hipertrofia'
-      ? [
-          'ok',
-          'Possível se o volume semanal por músculo for alto; treinar 1× por semana tende a ser menos eficiente.',
-        ]
-      : ['low', 'Menos indicada: cada músculo é treinado só 1× por semana.'];
-  if (g !== 'hipertrofia' && (k === 'ppl' || k === 'grp' || k === 'hib'))
-    return [
-      'ok',
-      'Boa opção, mas ocupa mais tempo e não há vantagem comprovada para este objetivo.',
+// Compara a frequência que a estratégia entrega com a desejada pelo usuário (peito, costas, ombros e pernas)
+// e devolve [selo, explicação]. "Faltar" frequência pesa mais do que "sobrar".
+function rate(w, k) {
+  const P = buildPlan({ ...w, strat: k }),
+    want = wantFreq(w),
+    main = ['peito', 'costas', 'ombros', 'pernas'];
+  let under = 0,
+    over = 0;
+  main.forEach((g) => {
+    under += Math.max(0, want[g] - P.freq[g]);
+    over += Math.max(0, P.freq[g] - want[g]);
+  });
+  const rg = (a) =>
+      Math.min(...a) === Math.max(...a)
+        ? a[0] + '×'
+        : 'de ' + Math.min(...a) + '× a ' + Math.max(...a) + '×',
+    fr = main.map((g) => P.freq[g]),
+    fx = rg(fr),
+    wx = rg(main.map((g) => want[g])),
+    manual = Object.keys(w.freqs || {}).length > 0;
+  let r, tx;
+  if (!under && !over)
+    [r, tx] = [
+      'rec',
+      `Cada músculo é treinado ${fx} por semana, ${manual ? 'como você escolheu' : 'o padrão para seus dias e objetivo'}.`,
     ];
-  return ['rec', 'Recomendada: cada músculo é treinado 2× ou mais por semana.'];
+  else if (!under)
+    [r, tx] = [
+      'ok',
+      `Treina cada músculo ${fx} por semana (o desejado é ${wx}): mais sessões, com menos séries em cada uma.`,
+    ];
+  else if (under <= 1)
+    [r, tx] = ['ok', `Fica um pouco abaixo da frequência desejada (${wx}) em um músculo.`];
+  else
+    [r, tx] = [
+      'low',
+      `Treina alguns músculos só ${Math.min(...fr)}× por semana, abaixo do desejado (${wx}).`,
+    ];
+  if (w.goal !== 'hipertrofia' && ['ppl', 'grp', 'hib'].includes(k))
+    tx += ' Sem vantagem comprovada para este objetivo e ocupa mais tempo.';
+  if (P.cut) tx += ' Alguns dias foram reduzidos para caber no tempo escolhido.';
+  else if (P.over) tx += ' Alguns dias passam do tempo escolhido.';
+  return [r, tx];
 }
+
 // ===== 4. AS PÁGINAS =========================================================
 // Cada função abaixo (vI, vT, vE, vD, vA, vP) devolve o HTML da página, montado a partir de `S`.
 // O "v" vem de "view" (visão).
 
-// PÁGINA INÍCIO: objetivo, dias por semana e escolha da estratégia.
+// PÁGINA INÍCIO: objetivo e preferências (dias, tempo, nível e frequência de cada músculo),
+// escolha da estratégia e prévia da semana.
 function vI() {
-  const w = S.wp,
-    av = Object.keys(STR).filter((k) => STR[k].d.includes(w.days));
-  // av = estratégias disponíveis para os dias escolhidos. Se a estratégia salva não serve mais, escolhe a primeira recomendada.
-  if (!av.includes(w.strat))
-    w.strat = av.find((k) => rate(w.goal, k, w.days)[0] === 'rec') || av[0];
-  const g = GOALS[w.goal];
+  const w = S.wp;
+  // Valores padrão (usuários antigos podem não ter salvo as novas preferências) e limites coerentes.
+  w.time = w.time || 60;
+  w.level = w.level || 'intermediario';
+  w.freqs = w.freqs || {};
+  // Escolhas manuais acima do número de dias deixam de valer (cada músculo treina no máximo 1× por dia).
+  for (const m in w.freqs) if (w.freqs[m] > w.days) delete w.freqs[m];
+  const manual = Object.keys(w.freqs).length > 0,
+    auto = autoFreq(w);
+  // av = estratégias disponíveis para os dias escolhidos. Se a salva não serve mais, usa a sob medida.
+  const av = Object.keys(STR).filter((k) => STR[k].d.includes(w.days));
+  if (!av.includes(w.strat)) w.strat = 'auto';
+  const g = GOALS[w.goal],
+    P = buildPlan(w),
+    want = wantFreq(w),
+    rated = av.map((k) => [k, ...rate(w, k)]),
+    ord = { rec: 0, ok: 1, low: 2 };
+  // Mantém a sob medida no topo e ordena as demais pela indicação.
+  rated.sort((a, b) => (a[0] === 'auto' ? -1 : b[0] === 'auto' ? 1 : ord[a[1]] - ord[b[1]]));
+  // Dicas personalizadas conforme as escolhas.
+  const tips = [];
+  if (Object.values(w.freqs).includes(1))
+    tips.push(
+      'Treinar um músculo só 1× por semana é possível, mas a meta-análise de 2016 associou 2× ou mais a ganhos maiores de massa. Considere 2×.'
+    );
+  if (Object.values(w.freqs).includes(3) && w.level === 'iniciante')
+    tips.push(
+      'Para quem está começando, 2× por músculo costuma bastar: o volume semanal pesa mais que a frequência e a recuperação importa.'
+    );
+  if (manual)
+    tips.push(
+      'Suas escolhas de frequência foram priorizadas; os músculos que você não alterou seguem o padrão automático.'
+    );
+  if (P.days.some((d) => Object.values(d.g).some((n) => n * g[1] > 12)))
+    tips.push(
+      'Alguns dias têm muitas séries para um mesmo músculo. Como regra prática, dividir em mais dias mantém a qualidade das séries.'
+    );
+  if (P.over)
+    tips.push(
+      `Mesmo com 1 exercício por músculo, alguns dias passam de ${w.time} min (séries pesadas pedem descanso longo). Aumente o tempo ou reduza a frequência.`
+    );
+  if (P.cut)
+    tips.push(
+      `Para caber em ${w.time} min, alguns dias ficaram com menos exercícios. Aumente o tempo ou os dias para manter o volume.`
+    );
   return `<h2>Início</h2>
-<p class="sub">Defina seu objetivo, quantos dias treina por semana e a estratégia de divisão dos treinos.</p>
+<p class="sub">Conte seus objetivos e preferências. O app monta a estratégia da semana com base nelas e em pesquisas sobre volume e frequência de treino.</p>
  <div class="card">
+<h3>Seu objetivo e sua rotina</h3>
 <div class="row">
 <div><label>Objetivo do treino</label><select aria-label="Objetivo" data-f="wp" data-k="goal">${opts(
     Object.entries(GOALS).map(([k, v]) => [k, v[0]]),
     w.goal
   )}</select></div>
- <div><label>Dias por semana</label><select aria-label="Dias" data-f="wp" data-k="days">${opts(
+ <div><label>Dias de treino por semana</label><select aria-label="Dias" data-f="wp" data-k="days">${opts(
    [2, 3, 4, 5, 6].map((n) => [n, n]),
    w.days
  )}</select></div></div>
+<div class="row">
+<div><label>Tempo por treino</label><select aria-label="Tempo por treino" data-f="wp" data-k="time">${opts(
+    [45, 60, 75, 90].map((n) => [n, n + ' min']),
+    w.time
+  )}</select></div>
+ <div><label>Experiência com treino</label><select aria-label="Nível" data-f="wp" data-k="level">${opts(
+   Object.entries(LVLS).map(([k, v]) => [k, v[0]]),
+   w.level
+ )}</select></div></div>
+ <p class="sub" style="margin:0;font-size:13px">Experiência: iniciante = menos de 1 ano de treino · intermediário = 1 a 3 anos · avançado = mais de 3 anos.</p>
+<h3 style="margin:14px 0 2px">Estímulo por músculo</h3>
+ <p class="sub" style="margin:0 0 4px;font-size:14px">${manual ? 'Você ajustou a frequência manualmente: o app prioriza essas escolhas.' : `Padrão automático para ${w.days} dias e ${GOALS[w.goal][0].toLowerCase()}: ${auto}× por semana. Altere um músculo para escolher manualmente.`}</p>
+ ${MG.map(
+   (m) =>
+     `<div class="li"><span>${MGN[m]}<br><small class="sub" style="color:${P.freq[m] >= want[m] ? 'inherit' : 'var(--warn)'}">${P.freq[m]}×/sem · ${P.vol[m]} séries</small></span><select aria-label="Frequência de ${MGN[m]}" data-f="wf" data-k="${m}" style="width:auto;flex:0 0 160px">${opts(
+       [
+         ['auto', `Automático (${Math.min(auto, w.days)}×)`],
+         ...[1, 2, 3].filter((n) => n <= w.days).map((n) => [n, n + '× por semana']),
+       ],
+       w.freqs[m] || 'auto'
+     )}</select></div>`
+ ).join('')}
+ ${manual ? '<div style="margin-top:8px"><button data-act="resetFreq">Voltar ao automático</button></div>' : ''}
  <p class="msg" style="color:var(--mu)">Prescrição inicial: ${g[1]} séries de ${g[2]} repetições, descanso de ${g[3]} s${w.goal === 'emagrecimento' || w.goal === 'resistencia' ? ', com cardio no fim do treino' : ''}.</p></div>
  <div class="card">
 <h3>Estratégia da semana</h3>
-<p class="sub" style="margin:2px 0 0">Opções disponíveis para ${w.days} dias, com a indicação para o seu objetivo.</p>
- ${av
-   .map((k) => {
-     const [r, tx] = rate(w.goal, k, w.days);
-     return `<label class="opt"><input type="radio" name="st" data-f="wp" data-k="strat" value="${k}"${k === w.strat ? ' checked' : ''}><span><b>${STR[k].n}</b> <span class="pill ${r}">${BL[r]}</span><small>${STR[k].t}</small><small>${tx}</small></span></label>`;
-   })
+<p class="sub" style="margin:2px 0 0">Opções para ${w.days} dias, avaliadas pela frequência de cada músculo, pelo tempo e pelo objetivo.</p>
+ ${rated
+   .map(
+     ([k, r, tx]) =>
+       `<label class="opt"><input type="radio" name="st" data-f="wp" data-k="strat" value="${k}"${k === w.strat ? ' checked' : ''}><span><b>${STR[k].n}</b> <span class="pill ${r}">${BL[r]}</span><small>${STR[k].t}</small><small>${tx}</small></span></label>`
+   )
    .join('')}
+ </div>
+ <div class="card">
+<h3>Prévia da semana</h3>
+<p class="sub" style="margin:2px 0 6px">${STR[w.strat].n}</p>
+ ${P.days
+   .map(
+     (d, i) =>
+       `<div class="li"><span><b>Dia ${'ABCDEF'[i]}</b> · ${esc(d.name)}<br><small class="sub">${MG.filter(
+         (m) => d.g[m]
+       )
+         .map((m) => MGN[m] + ' (' + d.g[m] + ')')
+         .join(', ')}</small></span><b style="white-space:nowrap">~${d.min} min</b></div>`
+   )
+   .join('')}
+ ${tips.map((t) => `<p class="sub" style="margin:8px 0 0;font-size:14px">💡 ${t}</p>`).join('')}
  <div style="margin-top:12px"><button class="pri" data-act="gen">Gerar treino</button></div>
 <p class="sub" style="margin:8px 0 0;font-size:14px">${S.plan.length ? 'Gerar um novo treino substitui o atual.' : 'Depois de gerar, você ajusta tudo na aba Treino.'}</p></div>
  <div class="card ev">
 <details>
 <summary>O que dizem os estudos</summary>
- <p><b>Hipertrofia.</b> Uma meta-análise de 2016 associou treinar o músculo mais de 1× por semana a ganhos maiores. Revisões posteriores mostram que, com o volume semanal igualado, a frequência e o tipo de divisão (corpo todo ou dividido) não mudam de forma relevante o ganho de massa.</p>
- <p><b>Força.</b> Frequências maiores deram mais força, mas o efeito vem principalmente do maior volume semanal; com volume igual não há diferença significativa. Frequência alta é uma forma prática de acumular volume.</p>
- <p><b>Emagrecimento e resistência.</b> Não encontrei estudos que relacionem esses objetivos a uma divisão específica. A indicação aqui usa critérios práticos: tempo disponível, recuperação e regularidade, com cardio ao final.</p>
- <p><b>Na prática:</b> o objetivo influencia mais o volume, a carga e o descanso do que a estratégia. Por isso as indicações acima priorizam treinar cada músculo ao menos 2× por semana e escolher o que cabe na sua rotina.</p>
- <p style="color:var(--mu);font-size:14px">Referências: Schoenfeld, Ogborn e Krieger (2016, Sports Medicine); Grgic et al. (2018, Sports Medicine); Ralston et al. (2018, Sports Medicine Open); Grgic, Schoenfeld e Latella (2019, J Sci Med Sport); Ramos-Campo et al. (2024, J Strength Cond Res).</p></details></div>`;
+ <p><b>Volume vem primeiro.</b> Uma revisão dose-resposta (Schoenfeld, Ogborn e Krieger, 2017) associou mais séries semanais por músculo a maior ganho de massa, e a meta-regressão de Pelland et al. (67 estudos, 2.058 participantes) confirma que o ganho cresce com o volume, com retornos decrescentes (mais fortes na força). Por isso o app define séries semanais por músculo (cerca de ${VOLW.hipertrofia} para ganho de massa, ajustadas por objetivo, nível e músculo) e só então as distribui pelos dias.</p>
+ <p><b>Frequência.</b> A meta-análise de 2016 (Schoenfeld et al., 10 estudos) encontrou efeito maior treinando o músculo 2× por semana do que 1× (0,49 vs 0,30); se 3× supera 2× ficou indefinido. Análises posteriores mostram que, com o volume semanal igualado, a diferença é pequena. Frequência mais alta serve principalmente para dividir o volume em sessões mais curtas, para músculos que você quer priorizar e para quando o volume semanal é baixo (Stronger By Science).</p>
+ <p><b>Como o app usa isso.</b> Se você não alterar nada, o app usa só os dias e o objetivo para definir a frequência de cada músculo (2× no ganho de massa, por exemplo). Se escolher quantas vezes quer estimular um músculo, essa escolha tem prioridade. O app calcula quantas séries cabem em cada sessão, espaça as sessões do mesmo músculo ao longo da semana (descanso de ao menos 2 dias quando possível), junta músculos que combinam e corta exercícios se o dia passar do tempo escolhido.</p>
+ <p><b>Força.</b> Mais séries por sessão se associaram a maior ganho de força (Swinton, Schoenfeld e Murphy, 2024: 295 estudos, 6.710 participantes). Para este objetivo o app usa séries pesadas e descanso maior, o que também reduz o número de exercícios que cabem no tempo.</p>
+ <p><b>Um estudo prático.</b> Em um ensaio com 49 homens treinados (6 semanas, bíceps), 9 séries por semana em 1 sessão renderam +4,3% de espessura, 18 séries em 2 sessões +9,5% e 27 séries em 2 sessões +5,4%, sem diferença estatisticamente significativa. Os autores sugerem 18 séries divididas em 2 sessões como escolha segura para a maioria.</p>
+ <p><b>Emagrecimento e resistência.</b> Não encontrei estudos que relacionem esses objetivos a uma divisão específica. A indicação usa critérios práticos: tempo disponível, recuperação e regularidade, com cardio ao final.</p>
+ <p style="color:var(--mu);font-size:14px">Os números do app são valores práticos inspirados nesses estudos, não uma prescrição individual. Se tiver lesão ou condição de saúde, converse com um profissional. Referências: Schoenfeld, Ogborn e Krieger (2016, Sports Medicine); Schoenfeld, Ogborn e Krieger (2017, J Sports Sci); Pelland et al. (pré-publicação, SportRxiv); Swinton, Schoenfeld e Murphy (2024, Sports Medicine); Stronger By Science, "Training frequency"; ensaio sobre volume e frequência em homens treinados (2019, Int J Sports Physiol Perform).</p></details></div>`;
 }
 // Mapa nome do exercício → grupo muscular, criado a partir da lista EX.
 const GRP = Object.fromEntries(EX.map((e) => [e[0], e[1]]));
@@ -1026,6 +1343,10 @@ const BWF = [
   [/salto/, 0.7],
   [/Prancha|Abdominal canivete|Elevação de pernas/, 0.4],
 ];
+// Fração do peso corporal usada como carga num exercício (undefined se o exercício não usa o corpo).
+const bwFrac = (x) => (BWF.find((b) => b[0].test(x.n)) || [])[1];
+// Carga (kg) vinda do peso do corpo informado no Perfil (70 kg se ainda não preenchido).
+const bwLoad = (x) => (bwFrac(x) || 0) * (+S.profile.peso || 70);
 // PONTOS DE UMA SÉRIE (o coração da Evolução).
 //   1) carga = carga extra informada + fração do peso do corpo (nos exercícios que usam o corpo)
 //   2) força estimada para 1 repetição (1RM, fórmula de Epley) = carga × (1 + repetições ÷ 30)
@@ -1035,11 +1356,10 @@ const BWF = [
 //        novo recorde → +1 ponto extra (uma vez por dia por exercício)
 //   Sem carga informada, a série vale 0,5.
 function pts(x, g) {
-  // dt = hoje; r = repetições (no máximo 12 contam); f = fração do peso do corpo; L = carga total.
+  // dt = hoje; r = repetições (no máximo 12 contam); L = carga total (peso do corpo × fração + carga extra).
   const dt = ymd(new Date()),
     r = Math.min(+g.r || parseInt(x.r) || 10, 12),
-    f = (BWF.find((b) => b[0].test(x.n)) || [])[1],
-    L = (f ? f * (S.profile.peso || 70) : 0) + (+g.w || 0);
+    L = bwLoad(x) + (+g.w || 0);
   // Sem carga informada: vale meio ponto.
   if (!(L > 0)) return 0.5;
   const e = L * (1 + r / 30),
@@ -1073,43 +1393,43 @@ const IMG = 'assets/anatomia.webp';
 // desenhados sobre a imagem. São só coordenadas, por isso parecem "números soltos".
 const ZN = {
   ombros: [
-    '1032,199 1029,204 1030,213 1020,245 1024,250 1029,279 1054,287 1072,298 1077,299 1078,261 1076,251 1070,245 1070,232 1062,218 1054,209 1042,201',
-    '315,198 276,202 265,208 253,220 240,248 236,280 240,280 276,298 296,297 299,285 299,250 308,241 323,214 323,211',
-    '793,194 780,198 767,205 758,214 751,225 745,241 741,263 741,282 744,302 748,302 774,287 795,281 799,277 802,250 806,247 797,213 798,203',
-    '500,195 494,202 493,214 510,246 518,253 519,270 522,282 521,299 536,297 557,281 562,281 566,285 575,284 576,263 574,252 569,237 559,220 547,209 528,202 519,196 510,193',
+    '1032,199 1030,215 1021,240 1026,257 1029,280 1050,285 1078,300 1079,262 1076,248 1078,242 1056,211 1048,205',
+    '794,194 767,207 757,218 750,231 745,246 742,264 742,282 746,303 776,286 791,283 799,279 798,272 802,250 805,248 805,237 797,215 798,202',
+    '339,178 327,182 315,189 287,193 273,198 271,200 273,205 255,220 245,238 240,256 237,260 237,280 241,280 274,297 296,297 299,288 299,250 310,239 333,195 333,191',
+    '474,177 481,197 494,214 509,245 518,253 519,273 522,280 521,298 526,299 538,296 558,281 562,281 566,285 577,283 575,253 570,238 559,220 548,210 529,203 520,197 502,191',
   ],
   peito: [
-    '300,250 300,285 297,298 317,313 360,322 382,322 404,319 450,322 494,314 513,305 520,297 521,282 518,270 517,253 509,246 494,216 489,213 449,206 412,213 401,213 369,206 324,213 309,241',
+    '300,250 300,288 297,298 308,308 326,316 356,322 390,322 408,319 428,322 454,322 491,315 508,306 514,306 520,298 521,280 518,273 517,253 508,245 493,214 480,197 474,179 470,177 449,174 416,181 399,181 368,174 340,178 334,191 334,195 311,239',
   ],
   core: [
-    '514,306 508,307 494,315 450,323 432,323 409,320 382,323 360,323 319,315 308,308 300,313 295,362 311,393 314,420 311,452 313,485 309,501 313,505 320,507 374,507 398,520 409,520 439,507 487,507 494,505 500,499 510,483 506,459 501,451 498,429 501,391 512,371 521,372 525,388 527,388 527,378 520,344 518,321',
+    '515,307 508,307 488,317 454,323 428,323 415,320 390,323 356,323 326,317 309,308 303,311 300,316 295,360 312,394 315,421 312,466 315,481 308,508 376,509 399,521 410,523 436,509 490,509 505,505 499,481 502,466 499,419 502,392 510,379 517,362 521,365 527,389 527,374 520,348 519,326',
   ],
   biceps: [
-    '559,281 536,298 520,300 515,304 519,321 521,344 528,378 528,396 537,415 539,424 541,453 537,465 558,507 564,509 571,521 589,564 594,564 595,549 620,549 615,513 615,472 608,439 599,419 586,397 583,387 581,344 574,318 576,285 566,286',
-    '240,281 237,281 238,315 234,316 229,321 226,330 222,387 216,393 205,411 192,437 184,471 184,491 181,495 175,525 169,541 169,545 173,550 190,556 194,561 202,561 205,558 251,480 257,463 259,450 266,435 269,408 279,387 286,363 293,362 299,313 305,308 305,305 296,298 274,298',
+    '559,281 538,297 526,300 520,299 515,306 519,318 521,348 528,374 527,392 539,419 542,447 545,455 548,456 558,467 559,500 572,522 585,550 593,578 590,595 595,596 612,590 621,580 633,576 627,571 620,544 616,514 616,473 612,450 603,426 593,410 584,388 582,345 574,316 577,284 566,286',
+    '241,281 237,281 239,300 235,303 229,314 231,320 226,337 224,373 219,381 220,389 203,417 190,448 185,475 180,483 180,487 183,490 181,506 171,541 161,565 151,572 159,578 172,583 176,587 193,593 199,593 198,578 203,564 252,481 258,464 260,451 266,439 270,409 280,388 289,355 292,354 294,358 299,316 300,313 307,308 296,298 274,298',
   ],
   quadriceps: [
-    '311,514 302,522 300,548 294,574 288,620 287,715 289,718 289,739 292,760 302,798 303,809 311,814 350,821 357,819 376,797 380,782 388,731 396,702 398,687 407,686 409,689 411,712 415,729 419,770 435,810 440,815 447,817 477,817 484,815 494,807 506,775 514,741 520,694 522,613 516,568 511,546 509,518 504,514 495,511 435,511 428,513 411,527 404,527 395,519 380,511 320,511',
+    '506,506 490,510 436,510 410,524 399,522 376,510 307,509 302,528 300,556 295,575 290,610 288,718 286,720 286,727 290,733 296,776 304,804 302,829 308,831 321,830 349,839 368,840 373,820 374,805 383,773 389,732 399,693 404,655 407,654 411,708 416,730 419,766 425,794 425,814 428,835 496,833 494,812 510,765 518,723 523,651 522,603 512,548 509,515',
   ],
   costas: [
-    '881,95 863,109 865,126 869,133 868,156 856,166 836,176 795,192 795,197 799,203 798,213 806,239 806,248 803,250 799,278 801,282 800,293 802,295 794,369 795,372 803,373 817,408 822,439 819,479 841,483 867,474 876,474 882,481 907,496 914,504 919,505 925,495 945,482 950,475 965,475 984,482 1003,480 999,433 1004,404 1015,382 1020,366 1033,365 1025,305 1025,296 1027,294 1026,283 1028,277 1023,250 1020,248 1020,241 1029,213 1030,197 986,178 962,175 961,167 946,155 945,129 948,122 949,110 956,106 956,104 946,96',
+    '880,63 863,69 849,80 851,94 857,108 863,110 865,113 866,126 870,134 869,157 850,171 795,194 799,202 798,215 806,237 806,248 803,250 799,272 803,300 801,303 800,330 796,348 795,372 797,366 802,368 810,392 818,407 823,440 820,479 843,483 867,475 876,474 884,483 905,494 914,504 919,504 927,493 943,484 950,475 967,475 982,482 1006,481 1000,446 1004,409 1016,383 1025,357 1028,358 1032,366 1032,350 1024,297 1027,294 1026,283 1028,281 1028,273 1020,243 1029,215 1031,198 977,175 974,170 962,167 948,157 946,130 949,123 949,115 951,110 956,109 962,98 965,87 964,75 956,74 957,67 947,64',
   ],
   triceps: [
-    '1029,281 1027,283 1028,294 1025,297 1033,356 1034,378 1047,414 1049,436 1059,455 1062,470 1068,478 1072,479 1072,493 1076,501 1109,548 1122,573 1128,574 1140,571 1149,564 1150,545 1140,504 1136,497 1136,479 1132,455 1128,441 1115,420 1107,411 1102,409 1104,398 1098,389 1095,379 1094,358 1091,354 1091,338 1087,325 1075,300 1054,288',
-    '799,281 774,288 745,305 745,315 739,332 739,337 742,338 742,371 735,372 735,384 732,393 725,405 725,409 719,414 710,432 703,454 700,476 699,524 694,554 731,554 742,531 759,503 767,484 774,454 782,438 783,415 789,397 794,372 794,356 799,326 800,303 802,300',
+    '1029,281 1027,283 1028,294 1025,297 1033,350 1032,368 1048,415 1050,436 1060,456 1062,468 1067,480 1066,484 1110,549 1122,570 1126,580 1126,601 1123,605 1128,606 1148,602 1164,593 1175,580 1162,569 1158,556 1150,541 1139,499 1141,493 1140,488 1137,485 1133,456 1127,437 1118,418 1102,396 1097,384 1094,353 1096,351 1092,343 1089,329 1077,300 1050,286',
+    '799,280 791,284 776,287 747,303 747,314 742,326 739,343 737,345 732,342 730,344 727,363 729,373 731,375 734,372 737,373 737,380 733,394 719,417 706,447 701,477 699,534 696,552 692,563 691,576 686,584 710,586 728,585 726,582 727,567 769,482 775,455 782,442 784,434 784,415 794,379 795,348 799,330 800,303 802,300',
   ],
   gluteos: [
-    '819,480 819,494 803,552 798,584 799,605 816,639 833,648 851,651 888,650 904,646 904,637 907,632 919,633 920,644 943,648 1005,646 1008,644 1021,644 1029,626 1027,618 1026,582 1020,550 1003,490 1003,481 984,483 965,476 950,476 945,483 925,496 919,505 914,505 907,497 882,482 875,474 841,484',
+    '820,480 821,492 806,545 800,575 799,604 795,631 806,633 833,648 847,651 893,650 905,648 906,635 912,630 915,630 921,635 921,645 938,648 1034,645 1031,625 1033,617 1028,603 1024,564 1004,491 1006,482 982,483 967,476 950,476 943,485 927,494 919,505 914,505 905,495 884,484 875,474 843,484',
   ],
   posterior: [
-    '920,645 919,673 922,705 934,759 939,803 949,822 973,852 982,853 995,849 1014,840 1014,824 1028,777 1027,764 1032,754 1034,742 1037,692 1021,645 965,649 943,649',
-    '808,640 799,650 791,679 790,696 792,724 797,754 806,794 817,824 817,836 834,850 840,852 863,854 883,849 888,846 890,785 904,706 906,682 904,648 888,651 851,652 833,649 815,639',
+    '1033,645 979,649 938,649 921,646 921,688 925,719 937,771 940,799 940,829 943,848 956,850 966,854 981,854 990,849 1017,848 1014,831 1023,803 1029,773 1033,766 1031,761 1037,726 1038,684 1035,647',
+    '795,632 791,688 793,724 803,779 809,802 818,825 817,847 837,852 887,857 890,841 890,794 906,697 906,651 905,649 893,651 847,652 833,649 806,634',
   ],
   panturrilha: [
-    '833,852 817,857 816,877 806,908 805,940 831,1052 834,1074 862,1074 868,1058 871,1037 872,994 881,975 885,960 884,926 876,897 876,882 881,872 882,865 862,855',
-    '991,850 950,868 959,890 959,899 953,926 952,950 957,973 967,990 969,1018 975,1048 976,1063 985,1073 1007,1074 1011,1073 1013,1041 1017,1036 1032,950 1032,924 1028,903 1016,871 1016,859 999,850',
-    '465,849 436,857 437,869 427,913 428,942 439,969 440,993 447,1027 447,1049 441,1074 472,1074 476,1066 493,997 508,923 507,888 496,857',
-    '314,846 299,849 288,877 282,902 282,928 286,954 290,961 289,979 302,1046 303,1074 340,1073 336,1052 338,1022 346,990 348,970 356,956 361,942 363,912 356,875 357,861 323,847',
+    '943,849 949,868 960,891 960,900 954,927 953,951 958,974 968,991 970,1020 976,1049 976,1070 968,1098 971,1101 980,1104 1002,1106 1015,1105 1012,1090 1014,1055 1020,1052 1022,1043 1018,1039 1018,1033 1032,951 1036,944 1036,936 1033,933 1029,904 1018,876 1017,849 990,850 981,855 966,855 956,851',
+    '817,848 818,873 808,904 806,916 806,941 835,1069 836,1090 833,1105 863,1106 879,1100 871,1076 869,1054 873,1027 873,995 882,976 886,960 885,928 876,895 877,883 884,868 886,858 837,853',
+    '429,836 433,852 438,862 438,870 429,906 428,938 432,953 440,970 441,994 448,1031 447,1057 440,1076 439,1088 443,1097 444,1106 473,1106 483,1103 481,1101 482,1081 480,1074 480,1057 508,930 509,895 505,878 495,851 496,834',
+    '302,830 301,849 289,878 283,903 283,929 287,949 286,964 290,972 294,1006 304,1055 304,1070 301,1082 302,1102 300,1104 339,1104 344,1089 344,1079 337,1053 338,1029 347,991 349,971 357,957 363,937 364,914 357,875 357,865 363,854 367,841 349,840 321,831 308,832',
   ],
 };
 // Monta o desenho SVG da Evolução: a imagem de base + um polígono colorido por músculo.
@@ -1173,7 +1493,7 @@ function vE() {
  ${eList()}<div class="card ev">
 <details>
 <summary>Como o nível é calculado</summary>
- <p>Cada série concluída gera pontos para o músculo do exercício conforme a força que você demonstrou nela. O app estima sua carga máxima para 1 repetição (1RM) a partir da carga e das repetições (fórmula de Epley, contando no máximo 12 repetições) e compara com o melhor que você já registrou naquele exercício. Série com pelo menos 60% desse melhor vale de 0,6 a 1 ponto; abaixo disso, a carga é leve demais e vale 0. Bater um novo recorde de força no exercício rende +1 ponto extra, uma vez por exercício a cada dia. Assim, só aumentar repetições com carga muito leve não faz o nível subir. Em exercícios com o peso do corpo, o app soma uma fração do seu peso (do perfil) à carga extra. Sem carga informada, a série vale 0,5.</p>
+ <p>Cada série concluída gera pontos para o músculo do exercício conforme a força que você demonstrou nela. O app estima sua carga máxima para 1 repetição (1RM) a partir da carga e das repetições (fórmula de Epley, contando no máximo 12 repetições) e compara com o melhor que você já registrou naquele exercício. Série com pelo menos 60% desse melhor vale de 0,6 a 1 ponto; abaixo disso, a carga é leve demais e vale 0. Bater um novo recorde de força no exercício rende +1 ponto extra, uma vez por exercício a cada dia. Assim, só aumentar repetições com carga muito leve não faz o nível subir. Em exercícios com o peso do corpo (flexão, barra fixa, prancha…), o app usa automaticamente uma fração do peso informado no seu Perfil como carga e soma qualquer carga extra digitada. Sem carga informada, a série vale 0,5.</p>
  <p>Pontos para cada nível: ${LV.slice(1)
    .map((v, i) => `${i + 1} ${v.n} (${v.m}+)`)
    .join(' · ')}. Desmarcar uma série devolve os pontos dela.</p>
@@ -1239,7 +1559,14 @@ const isDist = (x) => isC(x) && !/corda|burpee|polichinelo|hiit|salto/i.test(x.n
 const newEx = (v) => {
   const gm = GRP[v] ? undefined : guess(v),
     c = (gm || GRP[v]) === 'cardio';
-  return { n: v, gm, s: c ? 1 : 3, r: c ? '20 min' : '10–12', rest: c ? 0 : 60, done: false };
+  return {
+    n: v,
+    gm,
+    s: c ? 1 : 3,
+    r: c ? '20 min' : '10–12',
+    rest: c ? 0 : 60,
+    done: false,
+  };
 };
 // Lista para trocar o grupo muscular — só aparece em exercícios criados pelo usuário.
 const custSel = (x, di, i) =>
@@ -1484,7 +1811,14 @@ function vP() {
 // REDESENHAR A TELA: escolhe a função da página atual (tab), coloca o HTML dela em <main>
 // e refaz o menu de baixo. É chamada depois de qualquer mudança em `S`.
 function render() {
-  const V = { evolucao: vE, inicio: vI, treino: vT, dieta: vD, agua: vA, perfil: vP };
+  const V = {
+    evolucao: vE,
+    inicio: vI,
+    treino: vT,
+    dieta: vD,
+    agua: vA,
+    perfil: vP,
+  };
   // Coloca o HTML da página atual no <main>. A Dieta e a Água ganham também a barra de data.
   $('#main').innerHTML = (tab === 'dieta' || tab === 'agua' ? dateBar() : '') + V[tab]();
   $('#nav').innerHTML = TABS.map(
@@ -1525,7 +1859,13 @@ document.addEventListener('change', (e) => {
     k = t.dataset.k;
   if (f === 'wp') {
     // Escolhas do Início (objetivo, dias, estratégia).
-    S.wp[k] = k === 'days' ? +t.value : t.value;
+    S.wp[k] = ['days', 'freq', 'time'].includes(k) ? +t.value : t.value;
+    save();
+    render();
+  } else if (f === 'wf') {
+    // Frequência de um músculo escolhida manualmente ("auto" volta ao padrão).
+    if (t.value === 'auto') delete S.wp.freqs[k];
+    else S.wp.freqs[k] = +t.value;
     save();
     render();
   } else if (f === 'pr') {
@@ -1590,6 +1930,13 @@ document.addEventListener('click', (e) => {
     d = +b.dataset.d,
     i = +b.dataset.i,
     id = b.dataset.id;
+  if (a === 'resetFreq') {
+    // Volta todas as frequências por músculo ao padrão automático.
+    S.wp.freqs = {};
+    save();
+    render();
+    return;
+  }
   if (a === 'gen') {
     // Gerar treino com as escolhas do Início e ir para a aba Treino.
     gen();
@@ -1597,7 +1944,10 @@ document.addEventListener('click', (e) => {
     return;
   } else if (a === 'addDay') {
     // Novo dia de treino vazio.
-    S.plan.push({ name: 'Dia ' + 'ABCDEFGH'[S.plan.length % 8] + ' · Novo', items: [] });
+    S.plan.push({
+      name: 'Dia ' + 'ABCDEFGH'[S.plan.length % 8] + ' · Novo',
+      items: [],
+    });
     save();
   } else if (a === 'mvDay') {
     // Mover um dia para cima (-1) ou para baixo (+1): troca de posição com o vizinho, renumera "Dia A, B, C..."
@@ -1653,7 +2003,16 @@ document.addEventListener('click', (e) => {
       L2 = (S.diet[date] = S.diet[date] || []);
     m.ids = m.items.map((e) => {
       const id = uid();
-      L2.push({ id, meal: key, name: e.n, g: e.g, k: e.k, p: e.p, c: e.c, f: e.f });
+      L2.push({
+        id,
+        meal: key,
+        name: e.n,
+        g: e.g,
+        k: e.k,
+        p: e.p,
+        c: e.c,
+        f: e.f,
+      });
       return id;
     });
     save();
@@ -1729,7 +2088,10 @@ document.addEventListener('click', (e) => {
     (S.water[date] = S.water[date] || []).push({
       id: uid(),
       ml: Math.round(ml),
-      t: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+      t: new Date().toLocaleTimeString('pt-BR', {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
     });
     save();
   } else if (a === 'addR') {
@@ -1738,7 +2100,10 @@ document.addEventListener('click', (e) => {
     (S.water[k] = S.water[k] || []).push({
       id: uid(),
       ml: +b.dataset.v,
-      t: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+      t: new Date().toLocaleTimeString('pt-BR', {
+        hour: '2-digit',
+        minute: '2-digit',
+      }),
     });
     $('#toast').hidden = true;
     save();
@@ -1821,6 +2186,9 @@ setSync('Salvo só neste aparelho');
         if (first || d.ts > (S._ts || 0)) {
           try {
             S = JSON.parse(d.json);
+            // Preferências de treino adicionadas depois (frequência por músculo, tempo, nível, músculo prioritário).
+            S.wp = Object.assign({ time: 60, level: 'intermediario' }, S.wp);
+            S.wp.freqs = S.wp.freqs || {};
             S.rem = S.rem || { on: false, iv: 30 };
             S.dd = S.dd || {};
             S.best = S.best || {};

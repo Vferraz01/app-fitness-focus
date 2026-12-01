@@ -76,7 +76,7 @@ let S = { profile:{...}, plan:[], wp:{...}, diet:{}, water:{}, rem:{...}, dd:{},
 | Campo | O que guarda |
 |---|---|
 | `profile` | sexo, idade, peso, altura, atividade, objetivo, horários, preferência alimentar |
-| `wp` | escolhas do Início: objetivo do treino, dias por semana, estratégia |
+| `wp` | escolhas do Início: objetivo, dias, tempo (`time`), nível (`level`), frequências escolhidas manualmente por músculo (`freqs`, vazio = automático) e estratégia (`strat`) |
 | `plan` | o treino: lista de dias, e cada dia tem uma lista de exercícios com as séries registradas |
 | `diet` | alimentos consumidos, organizados por data |
 | `menu` | cardápio sugerido, organizado por data |
@@ -184,8 +184,10 @@ O arquivo está em ordem de montagem. Use `Ctrl+F` no VS Code para procurar pelo
 | `GOALS` | Objetivos de treino: séries, repetições e descanso |
 | `TPL`, `SPLIT`, `STR` | Modelos de dia de treino e estratégias de divisão (corpo todo, superiores/inferiores…) |
 | `calc()` | Calcula as metas de calorias, macros e água |
-| `gen()` | Gera o treino a partir do objetivo, dos dias e da estratégia |
-| `rate()` | Decide se uma estratégia é "Recomendada", "Possível" ou "Menos indicada" |
+| `autoFreq()`, `wantFreq()` | Frequência padrão por dias e objetivo; as escolhas manuais (`wp.freqs`) têm prioridade |
+| `buildPlan()`, `planAuto()`, `planTpl()` | Montam a semana: músculos por dia, tempo estimado, frequência e séries por músculo |
+| `gen()` | Transforma o plano da semana em exercícios (S.plan) |
+| `rate()` | Compara a frequência que a estratégia entrega com a pedida e define a etiqueta (Recomendada, Possível, Menos indicada) |
 | `exDone`, `setRows` | Marca exercícios concluídos e desenha as linhas de série |
 | `aw`, `paceF`, `armRem`, `tick` | Horários acordado/dormindo, ritmo de hidratação e lembretes |
 | `genMeal`, `genMenu`, `mealPlan` | Gerador de cardápio e a tela do plano de refeições |
