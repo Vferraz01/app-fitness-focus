@@ -1131,16 +1131,16 @@ function rate(w, k) {
 const GRP = Object.fromEntries(EX.map((e) => [e[0], e[1]]));
 
 // Níveis: nome, cor e pontos mínimos (m) para alcançar cada um.
-// Rampa de um só tom (do claro ao escuro): a ordem dos níveis se lê sem legenda e sem depender de matiz.
-// Os 5 níveis com treino têm passos iguais de claridade (OKLCH L de 0,89 a 0,37, matiz 165°),
-// com diferença de cor parecida entre vizinhos (ΔE ≈ 13), para cada degrau ser fácil de ver.
+// Uma cor diferente por nível, do frio ao quente: azul, verde, amarelo, laranja e magenta.
+// Vizinhos testados para ficarem distintos também para daltônicos (ΔE ≥ 8,9 com protanopia
+// e ≥ 20 com visão normal). O número do nível aparece sempre junto da cor.
 const LV = [
   { n: 'Sem treino', c: '#d7dde5', m: 0, s: 'Nenhum' },
-  { n: 'Iniciante', c: '#a8ecce', m: 1, s: 'Inic.' },
-  { n: 'Básico', c: '#5bc99e', m: 25 },
-  { n: 'Intermediário', c: '#0ea175', m: 70, s: 'Interm.' },
-  { n: 'Avançado', c: '#007653', m: 160, s: 'Avanç.' },
-  { n: 'Elite', c: '#004d35', m: 300 },
+  { n: 'Iniciante', c: '#3b9cf6', m: 1, s: 'Inic.' },
+  { n: 'Básico', c: '#22c55e', m: 25 },
+  { n: 'Intermediário', c: '#facc15', m: 70, s: 'Interm.' },
+  { n: 'Avançado', c: '#f97316', m: 160, s: 'Avanç.' },
+  { n: 'Elite', c: '#c026d3', m: 300 },
 ];
 // selM = músculo selecionado no Progresso; evoArm = confirmação do botão "Zerar evolução".
 let selM = 'peito',
@@ -1943,7 +1943,7 @@ function anatSvg(st) {
   );
 }
 // Cor do texto sobre a cor de um nível (escuro nos níveis claros, branco nos escuros).
-const lvTx = (k) => (k >= 4 ? '#fff' : '#0e1726');
+const lvTx = (k) => (k >= 5 ? '#fff' : '#0e1726'); // contraste ≥ 4,7:1 em todos os níveis
 function vPr() {
   // 1) Séries por semana × faixa-alvo (últimos 7 dias).
   const days7 = Array.from({ length: 7 }, (_, i) => {
