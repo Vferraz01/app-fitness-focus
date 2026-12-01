@@ -1,6 +1,6 @@
 // Service worker do Fitness Focus: guarda os arquivos do app para abrir rápido e funcionar sem internet.
 // Ao mudar qualquer arquivo do app, aumente a versão abaixo para os aparelhos baixarem a nova.
-const CACHE = 'ff-v2.0.2';
+const CACHE = 'ff-v2.0.3';
 const FILES = ['./', 'index.html', 'css/style.css', 'js/app.js', 'assets/anatomia.webp', 'assets/icon.svg', 'manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {

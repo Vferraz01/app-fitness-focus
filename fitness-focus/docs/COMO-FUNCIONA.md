@@ -243,7 +243,9 @@ O arquivo está em ordem de montagem. Use `Ctrl+F` no VS Code para procurar pelo
 - A página Progresso mostra a imagem `assets/anatomia.webp` (uma foto de anatomia em preto e branco).
 - Por cima dela há um desenho em **SVG** com formas (`ZN`: polígonos, listas de pontos `x,y`) que cobrem cada músculo.
 - Cada forma é colorida com a cor do nível do grupo e funciona como um botão: tocar nela escolhe o músculo.
-- Cada nível tem uma cor própria, do frio ao quente: azul (1), verde (2), amarelo (3), laranja (4) e magenta (5). As cores são pintadas por cima da ilustração com um pouco de transparência, para o desenho dos músculos continuar aparecendo, e o número do nível sempre acompanha a cor.
+- Cada nível tem uma cor própria, do frio ao quente: azul (1), verde (2), amarelo (3), laranja (4) e magenta (5). O número do nível sempre acompanha a cor.
+- A cor **tinge** a ilustração (modo de mistura `color`), em vez de cobri-la: o sombreado e as fibras do músculo continuam visíveis. Uma segunda camada em modo `overlay` dá brilho.
+- A própria imagem serve de **molde** (máscara pelo canal de transparência): a tinta só aparece onde existe corpo, e o contorno do músculo selecionado segue a silhueta real.
 - O arquivo `ZN` parece "só números" porque são as coordenadas dos contornos.
 
 ---

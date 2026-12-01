@@ -1927,20 +1927,33 @@ const MGOF = (g) =>
     biceps: 'braços',
     triceps: 'braços',
   })[g] || g;
-// Desenho anatômico com o nível de cada músculo. A cor do nível é pintada por cima da ilustração
-// com 78% de opacidade (88% se o músculo foi treinado hoje): a cor fica fiel à legenda e o desenho
-// dos músculos continua aparecendo por baixo.
+// Desenho anatômico com o nível de cada músculo. Camadas, de baixo para cima:
+//   1) a ilustração em tons de cinza;
+//   2) a cor do nível aplicada como TINGIMENTO (mix-blend-mode "color"): troca o cinza pela cor
+//      e mantém o sombreado e as fibras do músculo, sem o aspecto de marca-texto;
+//   3) a mesma cor em modo "overlay", mais fraca, para dar brilho (mais forte se treinado hoje);
+//   4) o contorno escuro do músculo selecionado;
+//   5) áreas invisíveis que recebem o toque.
+// As camadas 2 a 4 usam a própria ilustração como MOLDE (máscara pelo canal de transparência):
+// a tinta só aparece onde existe corpo, sem vazar para o fundo, e o contorno segue a silhueta.
+// As bordas entre músculos são levemente suavizadas (desfoque de 2,5 px).
 function anatSvg(st) {
-  return (
-    `<svg viewBox="100 0 1130 1199" width="100%" style="display:block" role="img" aria-label="Anatomia muscular com o nível de cada músculo"><image href="${IMG}" x="0" y="0" width="1312" height="1199"/>` +
-    Object.entries(ZN)
-      .map(([g, ps]) => {
-        const [c, s, t, l, n] = st(g);
-        return `<g data-act="mus" data-g="${g}" fill="${n ? c : '#fff'}" fill-opacity="${n ? (t ? 0.88 : 0.78) : 0}" stroke="${s ? '#0e1726' : 'none'}" stroke-width="${s ? 6 : 0}" stroke-linejoin="round" style="cursor:pointer" role="button" aria-label="${l}">${ps.map((p) => `<polygon points="${p}"/>`).join('')}</g>`;
-      })
-      .join('') +
-    '</svg>'
-  );
+  const gs = Object.keys(ZN).map((g) => {
+      const [c, s, t, l, n] = st(g);
+      return { g, c, s, t, l, n, p: ZN[g].map((pt) => `<polygon points="${pt}"/>`).join('') };
+    }),
+    col = gs.filter((x) => x.n),
+    sel = gs.find((x) => x.s);
+  return `<svg viewBox="100 0 1130 1199" width="100%" style="display:block" role="img" aria-label="Anatomia muscular com o nível de cada músculo"><defs>
+<image id="an-img" href="${IMG}" x="0" y="0" width="1312" height="1199"/>
+<mask id="an-body" maskUnits="userSpaceOnUse" x="0" y="0" width="1312" height="1199" style="mask-type:alpha"><use href="#an-img"/></mask>
+<filter id="an-soft" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="2.5"/></filter>
+<filter id="an-ring" x="-5%" y="-5%" width="110%" height="110%"><feMorphology in="SourceAlpha" operator="dilate" radius="4" result="d"/><feComposite in="d" in2="SourceAlpha" operator="out" result="o"/><feFlood flood-color="#0e1726"/><feComposite in2="o" operator="in"/></filter></defs>
+<use href="#an-img"/>
+<g mask="url(#an-body)" style="mix-blend-mode:color" aria-hidden="true"><g filter="url(#an-soft)">${col.map((x) => `<g fill="${x.c}">${x.p}</g>`).join('')}</g></g>
+<g mask="url(#an-body)" style="mix-blend-mode:overlay" aria-hidden="true"><g filter="url(#an-soft)">${col.map((x) => `<g fill="${x.c}" fill-opacity="${x.t ? 0.65 : 0.45}">${x.p}</g>`).join('')}</g></g>
+${sel ? `<g filter="url(#an-ring)" aria-hidden="true"><g mask="url(#an-body)">${sel.p}</g></g>` : ''}
+${gs.map((x) => `<g data-act="mus" data-g="${x.g}" fill="#000" fill-opacity="0" style="cursor:pointer" role="button" aria-label="${x.l}">${x.p}</g>`).join('')}</svg>`;
 }
 // Cor do texto sobre a cor de um nível (escuro nos níveis claros, branco nos escuros).
 const lvTx = (k) => (k >= 5 ? '#fff' : '#0e1726'); // contraste ≥ 4,7:1 em todos os níveis
