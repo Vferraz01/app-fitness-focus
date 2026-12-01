@@ -97,7 +97,7 @@ Não há dependências. Escolha uma das opções:
 - **Terminal:** na pasta do projeto, rode `python -m http.server 8000` e acesse `http://localhost:8000`.
 
 ### Publicar no GitHub Pages
-No repositório, vá em **Settings → Pages**, escolha a branch `main` e a pasta `/ (root)`. O site fica disponível em `https://SEU-USUARIO.github.io/fitness-focus/`. Pelo celular, use "Adicionar à tela inicial" para instalar.
+No repositório, vá em **Settings → Pages**, escolha a branch `main` e a pasta `/ (root)`. Como o app fica na pasta `fitness-focus/`, o site fica disponível em `https://vferraz01.github.io/app-fitness-focus/fitness-focus/`. Pelo celular, use "Adicionar à tela inicial" para instalar.
 
 Ao publicar uma nova versão, aumente o número em `CACHE` no `sw.js` para os aparelhos baixarem os arquivos novos.
 
