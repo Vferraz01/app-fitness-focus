@@ -85,6 +85,17 @@ try {
 function norm() {
   S.wp = Object.assign({ time: 60, level: 'intermediario' }, S.wp);
   S.wp.freqs = S.wp.freqs || {};
+  // Escolhas antigas de frequência (pernas, braços) passam para os músculos detalhados.
+  const F = S.wp.freqs;
+  if (F.pernas) {
+    ['quadriceps', 'posterior', 'gluteos', 'panturrilha'].forEach((m) => (F[m] = F[m] || F.pernas));
+    delete F.pernas;
+  }
+  if (F['braços']) {
+    ['biceps', 'triceps', 'antebraco'].forEach((m) => (F[m] = F[m] || F['braços']));
+    delete F['braços'];
+  }
+  S.fb = S.fb || {};
   S.rem = S.rem || { on: false, iv: 30 };
   for (const k of ['dd', 'best', 'e1', 'bd', 'menu', 'last', 'vs']) S[k] = S[k] || {};
   S.sess = S.sess || [];
@@ -178,12 +189,27 @@ const EX = [
   ['Elevação pélvica no solo', 'pernas', 'o'],
   ['Panturrilha no degrau', 'pernas', 'o'],
   ['Agachamento com salto', 'pernas', 'o'],
+  ['Cadeira flexora', 'pernas', 'a'],
+  ['Stiff com mochila', 'pernas', 'o'],
+  ['Stiff unilateral', 'pernas', 'o'],
+  ['Hip thrust', 'pernas', 'a'],
+  ['Cadeira abdutora', 'pernas', 'a'],
+  ['Coice no cabo', 'pernas', 'a'],
+  ['Agachamento sumô', 'pernas', 'b'],
+  ['Ponte de glúteos unilateral', 'pernas', 'o'],
+  ['Panturrilha em pé', 'pernas', 'a'],
+  ['Panturrilha sentado', 'pernas', 'a'],
+  ['Panturrilha no leg press', 'pernas', 'a'],
+  ['Panturrilha unilateral no degrau', 'pernas', 'o'],
   ['Desenvolvimento com halteres', 'ombros', 'a'],
   ['Elevação lateral', 'ombros', 'a'],
   ['Elevação frontal', 'ombros', 'a'],
   ['Flexão pike', 'ombros', 'o'],
   ['Elevação lateral com mochila', 'ombros', 'o'],
   ['Remada alta com mochila', 'ombros', 'o'],
+  ['Elevação posterior', 'ombros', 'a'],
+  ['Face pull', 'ombros', 'a'],
+  ['Desenvolvimento Arnold', 'ombros', 'a'],
   ['Rosca direta', 'braços', 'a'],
   ['Tríceps pulley', 'braços', 'a'],
   ['Rosca martelo', 'braços', 'a'],
@@ -191,6 +217,17 @@ const EX = [
   ['Mergulho no banco', 'braços', 'o'],
   ['Barra fixa supinada', 'braços', 'o'],
   ['Flexão diamante', 'braços', 'o'],
+  ['Rosca alternada', 'braços', 'a'],
+  ['Rosca concentrada', 'braços', 'a'],
+  ['Rosca scott', 'braços', 'a'],
+  ['Rosca com mochila', 'braços', 'o'],
+  ['Tríceps corda', 'braços', 'a'],
+  ['Tríceps francês', 'braços', 'a'],
+  ['Tríceps coice', 'braços', 'a'],
+  ['Rosca de punho', 'braços', 'a'],
+  ['Rosca de punho inversa', 'braços', 'a'],
+  ['Rosca inversa', 'braços', 'a'],
+  ['Caminhada do fazendeiro', 'braços', 'a'],
   ['Abdominal na máquina', 'core', 'a'],
   ['Prancha', 'core', 'b'],
   ['Elevação de pernas', 'core', 'b'],
@@ -201,6 +238,7 @@ const EX = [
   ['Pular corda', 'cardio', 'b'],
   ['Burpee', 'cardio', 'b'],
   ['Polichinelo', 'cardio', 'o'],
+  ['Caminhada', 'cardio', 'b'],
 ];
 // Alimentos: [nome, kcal, proteína, carboidrato, gordura], sempre por 100 g.
 // A ORDEM importa: a lista de seleção da Dieta usa a posição do alimento (não adicione no meio).
@@ -256,20 +294,20 @@ const GOALS = {
 // Modelos de dia de treino: nome do dia e quantos exercícios de cada grupo muscular entram.
 // Ex.: upper = 2 de peito, 2 de costas, 1 de ombros e 2 de braços.
 const TPL = {
-  full: ['Corpo todo', { peito: 1, costas: 1, pernas: 2, ombros: 1, core: 1 }],
-  upper: ['Superiores', { peito: 2, costas: 2, ombros: 1, braços: 2 }],
-  lower: ['Inferiores', { pernas: 4, core: 1 }],
-  push: ['Empurrar', { peito: 2, ombros: 2 }],
-  pull: ['Puxar', { costas: 3, braços: 2 }],
-  legs: ['Pernas', { pernas: 4, core: 1 }],
+  full: ['Corpo todo', { peito: 1, costas: 1, ombros: 1, quadriceps: 1, posterior: 1, gluteos: 1, core: 1 }],
+  upper: ['Superiores', { peito: 2, costas: 2, ombros: 1, biceps: 1, triceps: 1 }],
+  lower: ['Inferiores', { quadriceps: 2, posterior: 1, gluteos: 1, panturrilha: 1, core: 1 }],
+  push: ['Empurrar', { peito: 2, ombros: 2, triceps: 1 }],
+  pull: ['Puxar', { costas: 3, biceps: 2, antebraco: 1 }],
+  legs: ['Pernas', { quadriceps: 2, posterior: 1, gluteos: 1, panturrilha: 1, core: 1 }],
 };
 // Modelos extras, usados na divisão por grupo muscular (peito, costas, ombros e braços).
 Object.assign(TPL, {
-  chest: ['Peito', { peito: 3, braços: 1 }],
-  back: ['Costas', { costas: 3, braços: 1 }],
-  sa: ['Ombros e braços', { ombros: 2, braços: 3 }],
+  chest: ['Peito', { peito: 3, triceps: 1 }],
+  back: ['Costas', { costas: 3, biceps: 1 }],
+  sa: ['Ombros e braços', { ombros: 2, biceps: 2, triceps: 2, antebraco: 1 }],
   sh: ['Ombros', { ombros: 3, core: 1 }],
-  arms: ['Braços', { braços: 4 }],
+  arms: ['Braços', { biceps: 2, triceps: 2, antebraco: 1 }],
 });
 // Divisões antigas por número de dias (hoje substituídas por STR, mais abaixo).
 const SPLIT = {
@@ -328,7 +366,7 @@ function gen() {
     for (const g of MG) {
       const q = day.g[g] || 0;
       if (!q) continue;
-      const pool = EX.filter((e) => e[1] === g),
+      const pool = EX.filter((e) => FM(e[0]) === g),
         o = cnt[g] || 0;
       let n = 0;
       for (let k = 0; n < q && k < pool.length; k++) {
@@ -353,6 +391,8 @@ function gen() {
     }
     return { name: 'Dia ' + L[i] + ' · ' + day.name, items };
   });
+  // O plano agora vem do planejamento, não da rotina própria (corpo todo + cardio).
+  S.fb.on = false;
   // Guarda o treino gerado.
   save();
 }
@@ -452,6 +492,60 @@ const DESC = {
     'Agache, estenda as pernas para trás, faça uma flexão, volte e salte com os braços para cima.',
   Polichinelo:
     'Salte abrindo pernas e braços acima da cabeça e volte à posição inicial em ritmo constante.',
+  'Cadeira flexora':
+    'Sentado, flexione os joelhos levando os calcanhares para baixo e para trás; volte devagar sem tirar o quadril do banco.',
+  'Stiff com mochila':
+    'Segure a mochila à frente, joelhos levemente flexionados; leve o quadril para trás descendo a mochila rente às pernas e suba contraindo os glúteos.',
+  'Stiff unilateral':
+    'Em um pé só, incline o tronco levando a outra perna para trás, com a coluna neutra; volte contraindo o glúteo.',
+  'Hip thrust':
+    'Costas apoiadas no banco e barra sobre o quadril; suba o quadril até alinhar tronco e coxas, contraia o glúteo no topo e desça com controle.',
+  'Cadeira abdutora':
+    'Sentado, afaste as pernas contra a resistência da máquina contraindo o glúteo e retorne devagar.',
+  'Coice no cabo':
+    'Com a tornozeleira no cabo, leve a perna para trás estendendo o quadril, sem arquear a lombar, e volte com controle.',
+  'Agachamento sumô':
+    'Pés bem afastados e pontas voltadas para fora; desça com o tronco ereto e os joelhos na direção dos pés. Enfatiza glúteos e parte interna da coxa.',
+  'Ponte de glúteos unilateral':
+    'Deitado, com um pé no chão e a outra perna estendida; suba o quadril contraindo o glúteo e desça sem encostar no chão.',
+  'Panturrilha em pé':
+    'Em pé, com carga sobre os ombros ou halteres nas mãos; suba o máximo nas pontas dos pés, segure 1 s e desça alongando.',
+  'Panturrilha sentado':
+    'Sentado, com a almofada sobre os joelhos; suba os calcanhares ao máximo e desça devagar. Trabalha mais o sóleo.',
+  'Panturrilha no leg press':
+    'Apoie só a ponta dos pés na plataforma, com os joelhos quase estendidos; empurre subindo nas pontas e volte alongando.',
+  'Panturrilha unilateral no degrau':
+    'Em um pé só na beira do degrau, com apoio leve para equilíbrio; suba o máximo e desça alongando o calcanhar.',
+  'Elevação posterior':
+    'Tronco inclinado, braços soltos; abra os halteres para os lados até a altura dos ombros, focando a parte de trás do ombro.',
+  'Face pull':
+    'No cabo alto com corda, puxe em direção ao rosto abrindo os cotovelos para os lados; trabalha a parte de trás do ombro e a escápula.',
+  'Desenvolvimento Arnold':
+    'Comece com os halteres à frente do peito, palmas voltadas para você; gire as palmas para a frente enquanto empurra acima da cabeça.',
+  'Rosca alternada':
+    'Em pé, flexione um braço de cada vez levando o halter ao ombro, girando a palma para cima, e desça devagar.',
+  'Rosca concentrada':
+    'Sentado, cotovelo apoiado na parte interna da coxa; flexione o braço levando o halter ao ombro e desça com controle.',
+  'Rosca scott':
+    'Braços apoiados no banco inclinado; flexione levando a barra aos ombros e desça devagar, sem estender totalmente.',
+  'Rosca com mochila':
+    'Segure a mochila com carga pelas alças e flexione os cotovelos levando-a aos ombros, sem balançar o tronco.',
+  'Tríceps corda':
+    'No cabo alto com corda, cotovelos junto ao corpo; estenda os braços abrindo a corda no final e volte devagar.',
+  'Tríceps francês':
+    'Com um halter segurado com as duas mãos atrás da cabeça, estenda os cotovelos até cima, mantendo-os apontados para frente.',
+  'Tríceps coice':
+    'Tronco inclinado e cotovelo junto ao corpo; estenda o antebraço para trás até esticar o braço e volte devagar.',
+  Caminhada:
+    'Passos firmes e postura ereta, em ritmo constante que ainda permita conversar; aumente a distância aos poucos.',
+  'Rosca de punho':
+    'Antebraços apoiados nas coxas, palmas para cima e punhos para fora do joelho; flexione os punhos levando o halter para cima e desça devagar.',
+  'Rosca de punho inversa':
+    'Mesma posição, com as palmas para baixo; estenda os punhos levando as costas das mãos para cima e desça com controle.',
+  'Rosca inversa':
+    'Pegada com as palmas para baixo, cotovelos junto ao corpo; flexione os braços levando a barra aos ombros. Trabalha antebraço e parte do bíceps.',
+  'Caminhada do fazendeiro':
+    'Segure um halter pesado em cada mão, ao lado do corpo, e caminhe com postura ereta e ombros para trás. Fortalece a pegada e o antebraço.',
 };
 // Um exercício está concluído quando TODAS as séries estão marcadas.
 const exDone = (x) => {
@@ -878,13 +972,18 @@ const opts = (a, sel) =>
 
 // ===== PLANEJAMENTO DA SEMANA ================================================
 // Músculos considerados no planejamento (mesmos nomes da lista EX), dos maiores para os menores.
-const MG = ['pernas', 'costas', 'peito', 'ombros', 'braços', 'core'];
+const MG = ['quadriceps', 'posterior', 'gluteos', 'panturrilha', 'costas', 'peito', 'ombros', 'biceps', 'triceps', 'antebraco', 'core'];
 const MGN = {
-  pernas: 'Pernas',
+  quadriceps: 'Quadríceps',
+  posterior: 'Posterior de coxa',
+  gluteos: 'Glúteos',
+  panturrilha: 'Panturrilha',
   costas: 'Costas',
   peito: 'Peito',
   ombros: 'Ombros',
-  braços: 'Braços',
+  biceps: 'Bíceps',
+  triceps: 'Tríceps',
+  antebraco: 'Antebraço',
   core: 'Abdômen',
 };
 // Nível de experiência: nome e multiplicador do volume semanal (iniciantes se recuperam com menos volume).
@@ -896,16 +995,21 @@ const LVLS = {
 // Séries semanais por músculo para um praticante intermediário, conforme o objetivo.
 // Valores práticos baseados nas pesquisas citadas em Ajustar plano (não são uma prescrição médica).
 const VOLW = { hipertrofia: 12, forca: 10, emagrecimento: 9, resistencia: 9 };
-// Braços e abdômen já recebem trabalho indireto dos exercícios compostos, então pedem menos séries diretas.
-const VOLM = { braços: 0.8, core: 0.6 };
+// Músculos pequenos, ou que já recebem trabalho indireto dos exercícios compostos, pedem menos séries diretas.
+const VOLM = { posterior: 0.8, gluteos: 0.8, panturrilha: 0.6, ombros: 0.9, biceps: 0.6, triceps: 0.6, antebraco: 0.4, core: 0.6 };
 // Músculos que combinam bem no mesmo dia (usado para agrupar os treinos da divisão sob medida).
 const SYN = {
-  peito: ['ombros', 'braços'],
-  costas: ['braços'],
-  ombros: ['peito'],
-  braços: ['costas', 'peito', 'ombros'],
-  pernas: ['core'],
-  core: ['pernas'],
+  peito: ['ombros', 'triceps'],
+  costas: ['biceps'],
+  ombros: ['peito', 'triceps'],
+  biceps: ['costas', 'antebraco'],
+  antebraco: ['biceps', 'costas'],
+  triceps: ['peito', 'ombros'],
+  quadriceps: ['posterior', 'gluteos', 'panturrilha'],
+  posterior: ['quadriceps', 'gluteos'],
+  gluteos: ['quadriceps', 'posterior', 'panturrilha'],
+  panturrilha: ['quadriceps', 'gluteos'],
+  core: ['quadriceps', 'gluteos'],
 };
 // Séries semanais desejadas para um músculo (objetivo × nível × ajuste do músculo).
 const weekly = (w, g) => VOLW[w.goal] * LVLS[w.level || 'intermediario'][1] * (VOLM[g] || 1);
@@ -948,15 +1052,14 @@ function fitTime(day, w) {
 }
 // Dá um nome ao dia conforme os músculos treinados (ex.: "Superiores", "Peito + Ombros").
 function nameDay(day) {
-  const k = MG.filter((g) => day.g[g])
-    .sort()
-    .join(',');
-  if (MG.every((g) => day.g[g])) return 'Corpo todo';
-  if (k === 'braços,costas,ombros,peito') return 'Superiores';
-  if (k === 'core,pernas') return 'Inferiores';
-  if (k === 'pernas') return 'Pernas';
-  if (k === 'ombros,peito' || k === 'braços,ombros,peito') return 'Empurrar';
-  if (k === 'braços,costas') return 'Puxar';
+  const has = (...a) => a.some((g) => day.g[g]),
+    legs = has('quadriceps', 'posterior', 'gluteos', 'panturrilha'),
+    up = has('peito', 'costas', 'ombros', 'biceps', 'triceps', 'antebraco');
+  if (legs && up && MG.filter((g) => day.g[g]).length >= 6) return 'Corpo todo';
+  if (legs && !up) return has('core') ? 'Inferiores' : 'Pernas';
+  if (!legs && has('peito') && has('costas')) return 'Superiores';
+  if (!legs && has('peito', 'ombros') && !has('costas', 'biceps')) return 'Empurrar';
+  if (!legs && has('costas', 'biceps') && !has('peito', 'ombros', 'triceps')) return 'Puxar';
   const l = MG.filter((g) => day.g[g]).map((g) => MGN[g]);
   return l.length > 3 ? l.slice(0, 2).join(' + ') + ' e mais' : l.join(' + ');
 }
@@ -1085,7 +1188,7 @@ const BL = { rec: 'Recomendada', alt: 'Alternativa', ok: 'Possível', low: 'Meno
 function rate(w, k) {
   const P = buildPlan({ ...w, strat: k }),
     want = wantFreq(w),
-    main = ['peito', 'costas', 'ombros', 'pernas'];
+    main = ['peito', 'costas', 'ombros', 'quadriceps'];
   let under = 0,
     over = 0;
   main.forEach((g) => {
@@ -1199,12 +1302,17 @@ const FM = (n) => {
   if (g === 'pernas')
     return /Panturrilha/.test(n)
       ? 'panturrilha'
-      : /pélvica/.test(n)
+      : /pélvica|Hip thrust|abdutora|Coice no cabo|sumô|Ponte/.test(n)
         ? 'gluteos'
         : /flexora|Stiff/.test(n)
           ? 'posterior'
           : 'quadriceps';
-  if (g === 'braços') return /Tríceps|Mergulho|diamante/.test(n) ? 'triceps' : 'biceps';
+  if (g === 'braços')
+    return /Tríceps|Mergulho|diamante/.test(n)
+      ? 'triceps'
+      : /punho|Rosca inversa|fazendeiro/.test(n)
+        ? 'antebraco'
+        : 'biceps';
   return g;
 };
 // Nomes dos grupos musculares mostrados na tela.
@@ -1212,8 +1320,9 @@ const MN = {
   peito: 'Peito',
   costas: 'Costas e trapézio',
   ombros: 'Ombros (deltoides)',
-  biceps: 'Bíceps e antebraço',
-  triceps: 'Tríceps e antebraço',
+  biceps: 'Bíceps',
+  triceps: 'Tríceps',
+  antebraco: 'Antebraço',
   core: 'Abdômen e oblíquos',
   quadriceps: 'Quadríceps',
   posterior: 'Posterior de coxa',
@@ -1232,7 +1341,7 @@ const BWF = [
   [/peso do corpo/, 0.7],
   [/Afundo/, 0.6],
   [/búlgaro/, 0.65],
-  [/no solo|Superman/, 0.5],
+  [/no solo|Superman|Ponte de glúteos/, 0.5],
   [/degrau/, 0.8],
   [/salto/, 0.7],
   [/Prancha|Abdominal canivete|Elevação de pernas/, 0.4],
@@ -1316,6 +1425,21 @@ const ZN = {
     '302,830 301,849 289,878 283,903 283,929 287,949 286,964 290,972 294,1006 304,1055 304,1070 301,1082 302,1102 300,1104 339,1104 344,1089 344,1079 337,1053 338,1029 347,991 349,971 357,957 363,937 364,914 357,875 357,865 363,854 367,841 349,840 321,831 308,832',
   ],
 };
+// Braço dividido no cotovelo: bíceps e tríceps ficam acima; o antebraço (dos dois lados) abaixo.
+ZN.biceps = [
+  '559,281 538,297 526,300 520,299 515,306 519,318 521,348 528,374 527,392 539,419 539,420 599,420 593,410 584,388 582,345 574,316 577,284 566,286',
+  '241,281 237,281 239,300 235,303 229,314 231,320 226,337 224,373 219,381 220,389 203,417 202,420 269,420 270,409 280,388 289,355 292,354 294,358 299,316 300,313 307,308 296,298 274,298'
+];
+ZN.triceps = [
+  '1029,281 1027,283 1028,294 1025,297 1033,350 1032,368 1048,415 1049,430 1124,430 1118,418 1102,396 1097,384 1094,353 1096,351 1092,343 1089,329 1077,300 1050,286',
+  '799,280 791,284 776,287 747,303 747,314 742,326 739,343 737,345 732,342 730,344 727,363 729,373 731,375 734,372 737,373 737,380 733,394 719,417 713,430 784,430 784,415 794,379 795,348 799,330 800,303 802,300'
+];
+ZN.antebraco = [
+  '539,420 542,447 545,455 548,456 558,467 559,500 572,522 585,550 593,578 590,595 595,596 612,590 621,580 633,576 627,571 620,544 616,514 616,473 612,450 603,426 599,420',
+  '202,420 190,448 185,475 180,483 180,487 183,490 181,506 171,541 161,565 151,572 159,578 172,583 176,587 193,593 199,593 198,578 203,564 252,481 258,464 260,451 266,439 269,420',
+  '1049,430 1050,436 1060,456 1062,468 1067,480 1066,484 1110,549 1122,570 1126,580 1126,601 1123,605 1128,606 1148,602 1164,593 1175,580 1162,569 1158,556 1150,541 1139,499 1141,493 1140,488 1137,485 1133,456 1127,437 1124,430',
+  '713,430 706,447 701,477 699,534 696,552 692,563 691,576 686,584 710,586 728,585 726,582 727,567 769,482 775,455 782,442 784,434 784,430'
+];
 // Guarda quais "gavetas" (<details>) estão abertas, para não fecharem quando a tela é redesenhada.
 let od = {};
 document.addEventListener(
@@ -1336,6 +1460,7 @@ const GM_OPT = [
   ['ombros', 'Ombros'],
   ['biceps', 'Bíceps'],
   ['triceps', 'Tríceps'],
+  ['antebraco', 'Antebraço'],
   ['core', 'Abdômen'],
   ['quadriceps', 'Quadríceps'],
   ['posterior', 'Posterior'],
@@ -1350,6 +1475,7 @@ const GU = [
     'cardio',
     /corrida|esteira|bicicleta|caminhada|ciclismo|nata[cç][aã]o|el[ií]ptico|trote|escada|corda|burpee|polichinelo|hiit|cardio|remo ergom/i,
   ],
+  ['antebraco', /antebra[cç]o|punho|rosca inversa|fazendeiro/i],
   ['triceps', /tr[ií]ceps|mergulho|paralela|testa|franc[eê]s/i],
   ['biceps', /rosca|b[ií]ceps|martelo/i],
   ['gluteos', /gl[uú]teo|p[eé]lvica|hip thrust|coice|abdu[cç][aã]o/i],
@@ -1525,7 +1651,8 @@ ${dn ? `<div class="bar inv"><i style="width:${(dn / ts) * 100}%"></i></div><p c
   }
   // Semana: um círculo por dia (✓ = treinou).
   const wd = weekDates(),
-    nT = wd.filter(trainedOn).length;
+    nT = wd.filter(trainedOn).length,
+    nP = S.plan.length || S.wp.days;
   h += `<div class="card"><div class="week">${wd
     .map((dt, i) => {
       const on = trainedOn(dt),
@@ -1533,7 +1660,7 @@ ${dn ? `<div class="bar inv"><i style="width:${(dn / ts) * 100}%"></i></div><p c
       return `<div><i class="${on ? 'on' : ''}${isT ? ' td' : ''}" aria-label="${dateBR(dt)}${on ? ', treinou' : ''}">${on ? ico(IC.check, 16) : ''}</i>${'STQQSSD'[i]}</div>`;
     })
     .join('')}</div>
-<p class="sub sm">${nT} de ${S.wp.days} treinos nesta semana${nT >= S.wp.days ? ' · semana completa' : ''}.</p></div>`;
+<p class="sub sm">${nT} de ${nP} treinos nesta semana${nT >= nP ? ' · semana completa' : ''}.</p></div>`;
   // Aviso de objetivos divergentes (usuários que já tinham dados antes da versão 2).
   if (goalMismatch())
     h += `<div class="card warn">
@@ -1576,6 +1703,7 @@ const setDef = (x, j) => {
   const l = x.log || [];
   for (let k = j - 1; k >= 0; k--)
     if (l[k] && l[k].r !== undefined && l[k].r !== '') return { r: l[k].r, w: l[k].w ?? '' };
+  if (isC(x) && x.km) return { r: parseInt(x.r) || 20, w: x.km };
   const L = S.last[x.n];
   if (L) return { r: L.r, w: L.w ?? '' };
   return { r: parseInt(x.r) || (isC(x) ? 20 : 10), w: '' };
@@ -1670,7 +1798,7 @@ ${s.prs.length ? `<div class="card"><span class="k">Recordes de hoje</span>${s.p
 <div class="fo-body">
 <span class="k">Exercício ${fo.i + 1} de ${n} · ${esc(dayTitle(d))}</span>
 <h2 class="ex-t">${esc(x.n)}</h2>
-<div class="pills"><span class="pill">Meta ${x.s} × ${esc(x.r)}</span>${x.rest ? `<span class="pill">Descanso ${x.rest} s</span>` : ''}${lt ? `<span class="pill acc">Última vez: ${esc(lt)}</span>` : ''}</div>
+<div class="pills"><span class="pill">Meta ${isC(x) ? esc(x.r) + (x.km ? ' · ' + x.km + ' km' : '') : x.s + ' × ' + esc(x.r)}</span>${x.rest ? `<span class="pill">Descanso ${x.rest} s</span>` : ''}${lt ? `<span class="pill acc">Última vez: ${esc(lt)}</span>` : ''}</div>
 ${bw ? `<p class="sub sm">Peso do corpo conta como ≈ ${bw} kg (${+S.profile.peso || 70} kg no Perfil). Use o campo de kg só para carga extra.</p>` : ''}
 <div class="fhead"><span>Série</span><span>${isC(x) ? 'Tempo' : 'Repetições'}</span><span>${isC(x) ? (isDist(x) ? 'Distância' : '') : 'Carga'}</span><span></span></div>
 <div class="fsets">${Array.from({ length: x.s }, (_, j) => fSet(x, j, j === ci)).join('')}</div>
@@ -1726,8 +1854,8 @@ function vT() {
     g = GOALS[w.goal];
   let h = `<div class="card">
 <span class="k">Plano atual</span>
-<h3>${g[0]} · ${w.days} dias por semana</h3>
-<p class="sub sm">${STR[w.strat] ? STR[w.strat].n : 'Montado por você'} · ${g[1]} séries de ${g[2]}, descanso de ${g[3]} s</p>
+<h3>${g[0]} · ${S.plan.length || w.days} dias por semana</h3>
+<p class="sub sm">${S.fb && S.fb.on ? 'Rotina própria: corpo todo + cardio' : STR[w.strat] ? STR[w.strat].n : 'Montado por você'} · ${g[1]} séries de ${g[2]}, descanso de ${g[3]} s</p>
 <a class="btn" href="#plano">Ajustar plano</a></div>
 <datalist id="exl">${EX.map((e) => `<option value="${esc(e[0])}">`).join('')}</datalist>`;
   if (!S.plan.length)
@@ -1774,7 +1902,7 @@ ${d.items
 <div class="row-c"><b class="grow">${esc(x.n)}</b>${custSel(x, di, i)}<button class="ib" data-act="delEx" data-d="${di}" data-i="${i}" aria-label="Remover ${esc(x.n)}">${ico(IC.trash, 20)}</button></div>
 <div class="cfg"><label>Séries<input type="number" min="1" data-f="ex" data-k="s" data-d="${di}" data-i="${i}" value="${x.s}"></label>
 <label>Repetições<input class="r" data-f="ex" data-k="r" data-d="${di}" data-i="${i}" value="${esc(x.r)}"></label>
-<label>Descanso (s)<input type="number" min="0" step="5" data-f="ex" data-k="rest" data-d="${di}" data-i="${i}" value="${x.rest}"></label></div></div>`
+<label>Descanso (s)<input type="number" min="0" step="5" data-f="ex" data-k="rest" data-d="${di}" data-i="${i}" value="${x.rest}"></label>${isC(x) && isDist(x) ? `<label>Distância (km)<input type="number" min="0" step="0.5" data-f="ex" data-k="km" data-d="${di}" data-i="${i}" value="${x.km || ''}"></label>` : ''}</div></div>`
   )
   .join('')}
 <div class="row-c"><input id="nx${di}" list="exl" placeholder="Adicionar exercício (escolha ou digite)"><button data-act="addEx" data-d="${di}">Adicionar</button></div>
@@ -1918,15 +2046,7 @@ ${wCfg(c)}
 
 // ===== PÁGINA PROGRESSO ======================================================
 // Detalhado → grupo do planejamento (ex.: quadríceps → pernas). Usado para somar séries por semana.
-const MGOF = (g) =>
-  ({
-    quadriceps: 'pernas',
-    posterior: 'pernas',
-    gluteos: 'pernas',
-    panturrilha: 'pernas',
-    biceps: 'braços',
-    triceps: 'braços',
-  })[g] || g;
+const MGOF = (g) => g;
 // Desenho anatômico com o nível de cada músculo. Camadas, de baixo para cima:
 //   1) a ilustração em tons de cinza;
 //   2) a cor do nível aplicada como TINGIMENTO (mix-blend-mode "color"): troca o cinza pela cor
@@ -1966,7 +2086,11 @@ function vPr() {
     }),
     vol = Object.fromEntries(MG.map((g) => [g, 0]));
   days7.forEach((dt) => {
-    for (const g in S.vs[dt] || {}) if (g in vol) vol[g] += S.vs[dt][g];
+    for (const g in S.vs[dt] || {}) {
+      // Séries antigas foram guardadas como "pernas" e "braços": contam para quadríceps e bíceps.
+      const m = g === 'pernas' ? 'quadriceps' : g === 'braços' ? 'biceps' : g;
+      if (m in vol) vol[m] += S.vs[dt][g];
+    }
   });
   const rows = MG.map((g) => {
       const t = weekly(S.wp, g);
@@ -2105,6 +2229,83 @@ ${p.obj !== G2D[S.wp.goal] ? `<p class="msg sub sm">Diferente do objetivo de tre
 }
 
 // ===== PÁGINA AJUSTAR PLANO ==================================================
+// ----- Rotina própria: corpo todo + cardio -----
+// Ajustes guardados em S.fb: fd = dias de corpo todo, cd = dias só de cardio, plus = 2 exercícios para
+// quadríceps, peito e costas, loc = a (academia) ou o (ar livre), cx = cardio escolhido, km = distância de cada cardio.
+const fbs = () => Object.assign({ fd: 4, cd: 3, plus: false, loc: 'a', cx: 'Corrida', km: 5 }, S.fb);
+// Ordem dos músculos dentro do treino de corpo todo: os grandes primeiro, os pequenos no fim.
+const FBO = ['quadriceps', 'peito', 'costas', 'posterior', 'gluteos', 'ombros', 'triceps', 'biceps', 'antebraco', 'panturrilha', 'core'];
+// Minutos por km de cada cardio (usado só para estimar a duração).
+const CPACE = { Corrida: 6, Esteira: 6, 'Bicicleta ergométrica': 2.5, Caminhada: 12 };
+// Exercícios de um músculo que servem para o local escolhido (a = academia, o = ar livre; "ambos" serve nos dois).
+const fbPool = (g, loc) => EX.filter((e) => FM(e[0]) === g && (loc === 'o' ? e[2] !== 'a' : e[2] !== 'o'));
+// Monta a lista de dias da rotina própria. Os dias de corpo todo giram entre as variações A, B e C
+// (cada variação usa outro exercício para cada músculo) e são intercalados com os dias de cardio.
+function fbPlan() {
+  const f = fbs(),
+    [, sets, reps, rest] = GOALS[S.wp.goal],
+    cd = Math.min(f.cd, 7 - f.fd),
+    small = ['panturrilha', 'biceps', 'triceps', 'antebraco', 'core'],
+    seq = [];
+  let left = cd;
+  for (let i = 0; i < f.fd; i++) {
+    seq.push('F');
+    if (i < f.fd - 1 && left > 0) {
+      seq.push('C');
+      left--;
+    }
+  }
+  while (left-- > 0) seq.push('C');
+  let k = 0;
+  return seq.map((t, i) => {
+    const L = 'Dia ' + 'ABCDEFGH'[i] + ' · ';
+    if (t === 'C') {
+      const m = Math.round(f.km * (CPACE[f.cx] || 6));
+      return { name: L + 'Cardio · ' + f.cx, items: [{ n: f.cx, s: 1, r: m + ' min', km: f.km, rest: 0, done: false }] };
+    }
+    const v = k++ % 3,
+      items = [];
+    FBO.forEach((g) => {
+      const pool = fbPool(g, f.loc),
+        q = f.plus && ['quadriceps', 'peito', 'costas'].includes(g) ? 2 : 1;
+      for (let j = 0; j < q && pool.length; j++) {
+        const e = pool[(v * q + j) % pool.length];
+        if (!items.some((x) => x.n === e[0]))
+          items.push({ n: e[0], s: small.includes(g) ? Math.max(2, sets - 1) : sets, r: reps, rest, done: false });
+      }
+    });
+    return { name: L + 'Corpo todo ' + 'ABC'[v], items };
+  });
+}
+// Cartão "Rotina própria" da página Ajustar plano: escolhas, prévia dos dias e botão para montar.
+function fbCard() {
+  const f = fbs(),
+    D = fbPlan(),
+    w = S.wp,
+    sel = (k, lab, o, v) =>
+      `<div><label for="fb-${k}">${lab}</label><select id="fb-${k}" data-f="fb" data-k="${k}">${opts(o, v)}</select></div>`,
+    over = D.some((d) => d.items[0] && !isC(d.items[0]) && dayEst(d) > w.time),
+    tips = [];
+  if (over)
+    tips.push(`Os treinos de corpo todo passam de ${w.time} min. Aumente o tempo por treino em "Objetivo e rotina" ou tire séries na aba Treino.`);
+  if (D.length >= 7)
+    tips.push('Sem nenhum dia de descanso total. Se sentir cansaço acumulado, troque um dia de cardio por folga ou faça cardio leve.');
+  if (f.fd > Math.min(f.cd, 7 - f.fd) + 1)
+    tips.push('Alguns treinos de corpo todo ficam em dias seguidos. O ideal é um dia de intervalo para o mesmo músculo.');
+  return `<div class="card">
+<h3>Rotina própria: corpo todo + cardio</h3>
+<p class="sub sm">Dias de musculação com o corpo todo, trocando os exercícios entre as variações A, B e C, e dias só de cardio com meta em km. Funciona à parte da estratégia "Sob medida", que continua disponível abaixo.</p>
+<div class="row">${sel('fd', 'Dias de corpo todo', [2, 3, 4, 5].map((n) => [n, n]), f.fd)}${sel('cd', 'Dias de cardio', [0, 1, 2, 3, 4].map((n) => [n, n]), f.cd)}</div>
+<div class="row">${sel('plus', 'Exercícios por músculo', [['0', 'Padrão: 1 por músculo'], ['1', 'Reforçado: 2 em quadríceps, peito e costas']], f.plus ? '1' : '0')}${sel('loc', 'Local', [['a', 'Academia'], ['o', 'Ar livre']], f.loc)}</div>
+<div class="row">${sel('cx', 'Cardio', ['Corrida', 'Esteira', 'Bicicleta ergométrica', 'Caminhada'].map((n) => [n, n]), f.cx)}<div><label for="fb-km">Distância de cada cardio (km)</label><input id="fb-km" type="number" min="0.5" step="0.5" inputmode="decimal" data-f="fb" data-k="km" value="${f.km}"></div></div>
+${D.map(
+  (d, i) =>
+    `<div class="li"><span><b>Dia ${dayLetter(d, i)}</b> · ${esc(dayTitle(d))}<br><small>${d.items[0] && isC(d.items[0]) ? f.km + ' km' : d.items.length + ' exercícios'}</small></span><b class="num" style="white-space:nowrap">~${dayEst(d)} min</b></div>`
+).join('')}
+${tips.map((t) => `<p class="tip">${t}</p>`).join('')}
+<button class="pri big" data-act="genFb" style="margin-top:12px">${S.plan.length ? 'Montar e substituir o plano' : 'Montar minha rotina'}</button>
+<p class="sub sm">${S.plan.length ? 'Substitui o plano atual. Sua evolução e seus recordes continuam. ' : ''}Depois, troque exercícios e metas de cada dia na aba Treino.</p></div>`;
+}
 // Antiga página Início: objetivo e rotina, frequência por músculo (recolhida), estratégia e prévia.
 function vPl() {
   const w = S.wp;
@@ -2135,7 +2336,9 @@ function vPl() {
   const tips = [];
   if (Object.values(w.freqs).includes(1))
     tips.push('Treinar um músculo só 1× por semana é possível, mas 2× ou mais se associa a ganhos maiores de massa. Considere 2×.');
-  if (Object.values(w.freqs).includes(3) && w.level === 'iniciante')
+  if (Object.values(w.freqs).includes(4))
+    tips.push('Treinar um músculo 4× por semana funciona melhor com poucas séries por sessão e pelo menos um dia de intervalo entre os treinos dele. Acompanhe a recuperação.');
+  if (Object.values(w.freqs).some((n) => n >= 3) && w.level === 'iniciante')
     tips.push('Para quem está começando, 2× por músculo costuma bastar: o volume semanal pesa mais que a frequência.');
   if (P.days.some((d) => Object.values(d.g).some((n) => n * g[1] > 12)))
     tips.push('Alguns dias têm muitas séries para um mesmo músculo. Dividir em mais dias mantém a qualidade das séries.');
@@ -2174,12 +2377,13 @@ ${MG.map(
     `<div class="li"><span>${MGN[m]}<br><small style="color:${P.freq[m] >= want[m] ? 'var(--mu)' : 'var(--warn)'}">${P.freq[m]}×/sem · ${P.vol[m]} séries</small></span><select aria-label="Frequência de ${MGN[m]}" data-f="wf" data-k="${m}" style="width:auto;flex:0 0 170px">${opts(
       [
         ['auto', `Automático (${Math.min(auto, w.days)}×)`],
-        ...[1, 2, 3].filter((n) => n <= w.days).map((n) => [n, n + '× por semana']),
+        ...[1, 2, 3, 4].filter((n) => n <= w.days).map((n) => [n, n + '× por semana']),
       ],
       w.freqs[m] || 'auto'
     )}</select></div>`
 ).join('')}
 ${manual ? '<button class="sm" data-act="resetFreq" style="margin-top:8px">Voltar ao automático</button>' : ''}</details></div>
+${fbCard()}
 <div class="card">
 <h3>Estratégia da semana</h3>
 <p class="sub sm">Opções para ${w.days} dias, avaliadas pela frequência de cada músculo, pelo tempo e pelo objetivo.</p>
@@ -2365,7 +2569,7 @@ function draw() {
     tab === 'hoje'
       ? dateBR(today())
       : tab === 'treino' && S.plan.length
-        ? `${S.sess.filter((s) => weekDates().includes(s.dt)).length} de ${S.wp.days} treinos nesta semana`
+        ? `${S.sess.filter((s) => weekDates().includes(s.dt)).length} de ${S.plan.length || S.wp.days} treinos nesta semana`
         : '';
   $('#sub').textContent = sub.charAt(0).toUpperCase() + sub.slice(1);
   $('#sub').hidden = !sub;
@@ -2435,6 +2639,12 @@ document.addEventListener('change', (e) => {
     // Escolhas de Ajustar plano. Mudar o objetivo do treino também muda o da dieta.
     S.wp[k] = ['days', 'time'].includes(k) ? +t.value : t.value;
     if (k === 'goal') alignGoal();
+  } else if (f === 'fb') {
+    // Escolhas da rotina própria (corpo todo + cardio).
+    S.fb = S.fb || {};
+    S.fb[k] = ['fd', 'cd'].includes(k) ? +t.value : k === 'plus' ? t.value === '1' : k === 'km' ? Math.max(0.5, +t.value || 5) : t.value;
+    const m = fbs();
+    if (m.fd + m.cd > 7) S.fb.cd = 7 - m.fd;
   } else if (f === 'wf') {
     // Frequência de um músculo escolhida manualmente ("auto" volta ao padrão).
     if (t.value === 'auto') delete S.wp.freqs[k];
@@ -2582,7 +2792,14 @@ document.addEventListener('click', (e) => {
     if (tab !== 'hoje') return (location.hash = 'hoje');
   }
   // ----- Plano e edição de treino -----
-  else if (a === 'resetFreq') {
+  else if (a === 'genFb') {
+    S.plan = fbPlan();
+    S.fb = Object.assign(fbs(), { on: true });
+    S.cur = 0;
+    S.st = null;
+    save();
+    return (location.hash = 'treino');
+  } else if (a === 'resetFreq') {
     S.wp.freqs = {};
     save();
   } else if (a === 'gen') {
@@ -2786,6 +3003,8 @@ armRem();
 setSync('Salvo só neste aparelho');
 // Instalação como app (PWA): guarda os arquivos para abrir mais rápido e sem internet.
 // Só funciona em endereço http(s), não abrindo o arquivo direto do computador.
+// (Versão artefato do claude.ai: sem service worker; os dados sincronizam com a sua conta.)
+
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol))
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
@@ -2836,3 +3055,4 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol))
     setSync('Salvo só neste aparelho');
   }
 })();
+
