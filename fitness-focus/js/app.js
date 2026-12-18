@@ -228,6 +228,9 @@ const EX = [
   ['Rosca de punho inversa', 'braços', 'a'],
   ['Rosca inversa', 'braços', 'a'],
   ['Caminhada do fazendeiro', 'braços', 'a'],
+  ['Rosca de punho com barra', 'braços', 'a'],
+  ['Rosca Zottman', 'braços', 'a'],
+  ['Suspensão na barra', 'braços', 'o'],
   ['Abdominal na máquina', 'core', 'a'],
   ['Prancha', 'core', 'b'],
   ['Elevação de pernas', 'core', 'b'],
@@ -291,7 +294,6 @@ const EX = [
   ['Extensão de tríceps acima da cabeça', 'braços', 'a'],
   ['Supino fechado', 'braços', 'a'],
   ['Mergulho nas paralelas', 'braços', 'b'],
-  ['Suspensão na barra', 'braços', 'b'],
   ['Abdominal supra', 'core', 'o'],
   ['Abdominal infra', 'core', 'o'],
   ['Abdominal bicicleta', 'core', 'o'],
@@ -460,8 +462,8 @@ function gen() {
     }
     return { name: 'Dia ' + L[i] + ' · ' + day.name, items };
   });
-  // O plano agora vem do planejamento, não da rotina própria (corpo todo + cardio).
-  S.fb.on = false;
+  // O plano agora vem do planejamento, não foi montado do zero pelo usuário.
+  S.own = false;
   // Guarda o treino gerado.
   save();
 }
@@ -615,6 +617,12 @@ const DESC = {
     'Pegada com as palmas para baixo, cotovelos junto ao corpo; flexione os braços levando a barra aos ombros. Trabalha antebraço e parte do bíceps.',
   'Caminhada do fazendeiro':
     'Segure um halter pesado em cada mão, ao lado do corpo, e caminhe com postura ereta e ombros para trás. Fortalece a pegada e o antebraço.',
+  'Rosca de punho com barra':
+    'Antebraços apoiados nas coxas, palmas para cima, segurando a barra; flexione só os punhos para cima e desça devagar.',
+  'Rosca Zottman':
+    'Suba o halter com a palma para cima (como na rosca direta), gire a palma para baixo no topo e desça devagar nessa posição. Trabalha bíceps e antebraço.',
+  'Suspensão na barra':
+    'Pendure-se na barra fixa com os braços estendidos e segure o máximo de tempo que conseguir. Fortalece a pegada e o antebraço; use o tempo em segundos como meta.',
   'Supino reto com halteres':
     'Deitado no banco, desça os halteres ao lado do peito com os cotovelos a cerca de 45° do tronco e empurre até estender os braços.',
   'Supino inclinado com halteres':
@@ -715,8 +723,6 @@ const DESC = {
     'Mãos na largura dos ombros, cotovelos junto ao corpo; desça a barra até a parte de baixo do peito e empurre. Foco no tríceps.',
   'Mergulho nas paralelas':
     'Nas barras paralelas, tronco ereto; flexione os cotovelos até cerca de 90° e empurre de volta. Tronco à frente puxa mais o peito.',
-  'Suspensão na barra':
-    'Pendure-se na barra fixa com os braços estendidos e segure pelo tempo da série. Fortalece a pegada e o antebraço.',
   'Abdominal supra':
     'Deitado com os joelhos dobrados, tire os ombros do chão contraindo o abdômen, sem puxar o pescoço, e desça devagar.',
   'Abdominal infra':
@@ -1513,7 +1519,7 @@ const FM = (n) => {
   if (g === 'braços')
     return /Tríceps|tríceps|Mergulho|diamante|Supino fechado/.test(n)
       ? 'triceps'
-      : /punho|Rosca inversa|fazendeiro|Suspensão/.test(n)
+      : /punho|Rosca inversa|fazendeiro|Zottman|Suspensão na barra/.test(n)
         ? 'antebraco'
         : 'biceps';
   return g;
@@ -1685,7 +1691,7 @@ const GU = [
     'cardio',
     /corrida|esteira|bicicleta|caminhada|ciclismo|nata[cç][aã]o|el[ií]ptico|trote|escada|corda|burpee|polichinelo|hiit|cardio|remo ergom/i,
   ],
-  ['antebraco', /antebra[cç]o|punho|rosca inversa|fazendeiro/i],
+  ['antebraco', /antebra[cç]o|punho|rosca inversa|fazendeiro|zottman|suspens[aã]o na barra/i],
   ['triceps', /tr[ií]ceps|mergulho|paralela|testa|franc[eê]s/i],
   ['biceps', /rosca|b[ií]ceps|martelo/i],
   ['gluteos', /gl[uú]teo|p[eé]lvica|hip thrust|coice|abdu[cç][aã]o/i],
@@ -2065,9 +2071,8 @@ function vT() {
   let h = `<div class="card">
 <span class="k">Plano atual</span>
 <h3>${g[0]} · ${S.plan.length || w.days} dias por semana</h3>
-<p class="sub sm">${S.fb && S.fb.on ? 'Rotina própria: corpo todo + cardio' : STR[w.strat] ? STR[w.strat].n : 'Montado por você'} · ${g[1]} séries de ${g[2]}, descanso de ${g[3]} s</p>
-<a class="btn" href="#plano">Ajustar plano</a></div>
-<datalist id="exl">${exList()}</datalist>`;
+<p class="sub sm">${S.own ? 'Montado por você' : STR[w.strat] ? STR[w.strat].n : 'Montado por você'} · ${g[1]} séries de ${g[2]}, descanso de ${g[3]} s</p>
+<a class="btn" href="#plano">Ajustar plano</a></div>`;
   if (!S.plan.length)
     return (
       h +
@@ -2100,22 +2105,45 @@ function vT() {
       .join('')}</div>`;
   return h;
 }
-// Gaveta de edição de um dia: nome, ordem, exercícios (meta, grupo, remover) e adicionar exercício.
-// ----- Lista de exercícios para "Adicionar exercício" -----
-// exG = músculo escolhido no filtro ('' = todos). A lista sugere os exercícios desse músculo,
-// cada um com o músculo e o local (academia ou casa/ar livre) ao lado do nome.
+// Lista de exercícios para escolher ao montar um dia: filtra pelo texto digitado (sem acento e sem
+// diferenciar maiúsculas), agrupa por músculo e inclui os exercícios criados pelo usuário.
+const nz = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const EXORD = ['peito', 'costas', 'ombros', 'biceps', 'triceps', 'antebraco', 'quadriceps', 'posterior', 'gluteos', 'panturrilha', 'core', 'cardio'];
+// exG = músculo escolhido no filtro acima da busca ('' = todos os músculos).
 let exG = '';
-const EXG_N = Object.fromEntries(GM_OPT.filter((o) => o[0]));
-const exMus = (e) => (e[1] === 'cardio' ? 'cardio' : FM(e[0]));
-const EX_LOC = { a: 'academia', o: 'casa ou ar livre', b: 'academia ou casa' };
-const EXG_OPT = () => [
-  ['', `Todos os músculos (${EX.length})`],
-  ...GM_OPT.filter((o) => o[0]).map(([k, n]) => [k, `${n} (${EX.filter((e) => exMus(e) === k).length})`]),
-];
-const exList = () =>
-  EX.filter((e) => !exG || exMus(e) === exG)
-    .map((e) => `<option value="${esc(e[0])}" label="${EXG_N[exMus(e)]} · ${EX_LOC[e[2]]}">`)
+// Local de cada exercício, mostrado ao lado do nome na lista.
+const EX_LOC = { a: 'academia', o: 'casa ou ar livre', b: 'academia ou casa' },
+  EXL = Object.fromEntries(EX.map((e) => [e[0], e[2]]));
+const exGName = (g) => (g === 'cardio' ? 'Cardio' : MN[g]);
+// Opções do filtro de músculo, com a quantidade de exercícios de cada um.
+const exgOpts = () =>
+  opts(
+    [['', `Todos os músculos (${EX.length})`], ...EXORD.map((g) => [g, `${exGName(g)} (${EX.filter((e) => FM(e[0]) === g).length})`])],
+    exG
+  );
+function exList(q, di) {
+  const f = nz(q || '').trim(),
+    G = {};
+  EX.forEach((e) => (G[FM(e[0])] = G[FM(e[0])] || []).push(e[0]));
+  const own = [];
+  S.plan.forEach((d) =>
+    d.items.forEach((x) => {
+      if (!GRP[x.n] && !own.includes(x.n)) own.push(x.n);
+    })
+  );
+  const groups = [...EXORD.filter((g) => !exG || g === exG).map((g) => [exGName(g), G[g] || []]), ...(exG ? [] : [['Seus exercícios', own]])];
+  const out = groups
+    .map(([t, l]) => [t, l.filter((n) => !f || nz(n).includes(f))])
+    .filter(([, l]) => l.length)
+    .map(
+      ([t, l]) =>
+        `<h4>${t}</h4>` +
+        l.map((n) => `<button class="exo" data-act="pickEx" data-d="${di}" data-v="${esc(n)}">${esc(n)}${EXL[n] ? `<small>${EX_LOC[EXL[n]]}</small>` : ''}</button>`).join('')
+    )
     .join('');
+  return out || '<p class="sub sm" style="padding:12px">Nenhum exercício com esse nome. Toque em Adicionar para criar o seu.</p>';
+}
+// Gaveta de edição de um dia: nome, ordem, exercícios (meta, grupo, remover) e adicionar exercício.
 function edPanel(d, di) {
   return `<div class="edit">
 <div class="row-c"><input data-f="dn" data-d="${di}" value="${esc(d.name)}" aria-label="Nome do dia">
@@ -2130,8 +2158,10 @@ ${d.items
 <label>Descanso (s)<input type="number" min="0" step="5" data-f="ex" data-k="rest" data-d="${di}" data-i="${i}" value="${x.rest}"></label>${isC(x) && isDist(x) ? `<label>Distância (km)<input type="number" min="0" step="0.5" data-f="ex" data-k="km" data-d="${di}" data-i="${i}" value="${x.km || ''}"></label>` : ''}</div></div>`
   )
   .join('')}
-<div class="addx"><select class="gsel" data-f="exg" aria-label="Filtrar exercícios por músculo">${opts(EXG_OPT(), exG)}</select><input id="nx${di}" list="exl" placeholder="${exG ? 'Buscar em ' + EXG_N[exG].toLowerCase() : 'Buscar exercício ou digitar um novo'}"><button data-act="addEx" data-d="${di}">Adicionar</button></div>
-<div class="row"><button class="${arm === 'delDay' + di ? 'danger' : ''}" data-act="delDay" data-d="${di}">${arm === 'delDay' + di ? 'Toque de novo para remover o dia' : 'Remover este dia'}</button><button class="pri" data-act="edDay" data-d="${di}">Pronto</button></div></div>`;
+<select class="gsel exg" data-f="exg" data-d="${di}" aria-label="Filtrar exercícios por músculo">${exgOpts()}</select>
+<div class="row-c"><input id="nx${di}" data-f="exq" data-d="${di}" autocomplete="off" placeholder="Buscar ou digitar exercício"><button data-act="addEx" data-d="${di}">Adicionar</button></div>
+<div class="exlist" id="exl${di}">${exList('', di)}</div>
+<div class="row"><button data-act="cpDay" data-d="${di}">Copiar este dia</button><button class="${arm === 'delDay' + di ? 'danger' : ''}" data-act="delDay" data-d="${di}">${arm === 'delDay' + di ? 'Toque de novo para remover o dia' : 'Remover este dia'}</button><button class="pri" data-act="edDay" data-d="${di}">Pronto</button></div></div>`;
 }
 
 
@@ -2454,82 +2484,15 @@ ${p.obj !== G2D[S.wp.goal] ? `<p class="msg sub sm">Diferente do objetivo de tre
 }
 
 // ===== PÁGINA AJUSTAR PLANO ==================================================
-// ----- Rotina própria: corpo todo + cardio -----
-// Ajustes guardados em S.fb: fd = dias de corpo todo, cd = dias só de cardio, plus = 2 exercícios para
-// quadríceps, peito e costas, loc = a (academia) ou o (ar livre), cx = cardio escolhido, km = distância de cada cardio.
-const fbs = () => Object.assign({ fd: 4, cd: 3, plus: false, loc: 'a', cx: 'Corrida', km: 5 }, S.fb);
-// Ordem dos músculos dentro do treino de corpo todo: os grandes primeiro, os pequenos no fim.
-const FBO = ['quadriceps', 'peito', 'costas', 'posterior', 'gluteos', 'ombros', 'triceps', 'biceps', 'antebraco', 'panturrilha', 'core'];
-// Minutos por km de cada cardio (usado só para estimar a duração).
-const CPACE = { Corrida: 6, Esteira: 6, 'Bicicleta ergométrica': 2.5, Caminhada: 12 };
-// Exercícios de um músculo que servem para o local escolhido (a = academia, o = ar livre; "ambos" serve nos dois).
-const fbPool = (g, loc) => EX.filter((e) => FM(e[0]) === g && (loc === 'o' ? e[2] !== 'a' : e[2] !== 'o'));
-// Monta a lista de dias da rotina própria. Os dias de corpo todo giram entre as variações A, B e C
-// (cada variação usa outro exercício para cada músculo) e são intercalados com os dias de cardio.
-function fbPlan() {
-  const f = fbs(),
-    [, sets, reps, rest] = GOALS[S.wp.goal],
-    cd = Math.min(f.cd, 7 - f.fd),
-    small = ['panturrilha', 'biceps', 'triceps', 'antebraco', 'core'],
-    seq = [];
-  let left = cd;
-  for (let i = 0; i < f.fd; i++) {
-    seq.push('F');
-    if (i < f.fd - 1 && left > 0) {
-      seq.push('C');
-      left--;
-    }
-  }
-  while (left-- > 0) seq.push('C');
-  let k = 0;
-  return seq.map((t, i) => {
-    const L = 'Dia ' + 'ABCDEFGH'[i] + ' · ';
-    if (t === 'C') {
-      const m = Math.round(f.km * (CPACE[f.cx] || 6));
-      return { name: L + 'Cardio · ' + f.cx, items: [{ n: f.cx, s: 1, r: m + ' min', km: f.km, rest: 0, done: false }] };
-    }
-    const v = k++ % 3,
-      items = [];
-    FBO.forEach((g) => {
-      const pool = fbPool(g, f.loc),
-        q = f.plus && ['quadriceps', 'peito', 'costas'].includes(g) ? 2 : 1;
-      for (let j = 0; j < q && pool.length; j++) {
-        const e = pool[(v * q + j) % pool.length];
-        if (!items.some((x) => x.n === e[0]))
-          items.push({ n: e[0], s: small.includes(g) ? Math.max(2, sets - 1) : sets, r: reps, rest, done: false });
-      }
-    });
-    return { name: L + 'Corpo todo ' + 'ABC'[v], items };
-  });
-}
-// Cartão "Rotina própria" da página Ajustar plano: escolhas, prévia dos dias e botão para montar.
-function fbCard() {
-  const f = fbs(),
-    D = fbPlan(),
-    w = S.wp,
-    sel = (k, lab, o, v) =>
-      `<div><label for="fb-${k}">${lab}</label><select id="fb-${k}" data-f="fb" data-k="${k}">${opts(o, v)}</select></div>`,
-    over = D.some((d) => d.items[0] && !isC(d.items[0]) && dayEst(d) > w.time),
-    tips = [];
-  if (over)
-    tips.push(`Os treinos de corpo todo passam de ${w.time} min. Aumente o tempo por treino em "Objetivo e rotina" ou tire séries na aba Treino.`);
-  if (D.length >= 7)
-    tips.push('Sem nenhum dia de descanso total. Se sentir cansaço acumulado, troque um dia de cardio por folga ou faça cardio leve.');
-  if (f.fd > Math.min(f.cd, 7 - f.fd) + 1)
-    tips.push('Alguns treinos de corpo todo ficam em dias seguidos. O ideal é um dia de intervalo para o mesmo músculo.');
+// ----- Montar a própria estratégia -----
+// Plano livre: o usuário cria os dias e escolhe os exercícios na aba Treino.
+// edGo = dia que já abre em edição ao chegar na aba Treino (-1 = nenhum).
+let edGo = -1;
+function ownCard() {
   return `<div class="card">
-<h3>Rotina própria: corpo todo + cardio</h3>
-<p class="sub sm">Dias de musculação com o corpo todo, trocando os exercícios entre as variações A, B e C, e dias só de cardio com meta em km. Funciona à parte da estratégia "Sob medida", que continua disponível abaixo.</p>
-<div class="row">${sel('fd', 'Dias de corpo todo', [2, 3, 4, 5].map((n) => [n, n]), f.fd)}${sel('cd', 'Dias de cardio', [0, 1, 2, 3, 4].map((n) => [n, n]), f.cd)}</div>
-<div class="row">${sel('plus', 'Exercícios por músculo', [['0', 'Padrão: 1 por músculo'], ['1', 'Reforçado: 2 em quadríceps, peito e costas']], f.plus ? '1' : '0')}${sel('loc', 'Local', [['a', 'Academia'], ['o', 'Ar livre']], f.loc)}</div>
-<div class="row">${sel('cx', 'Cardio', ['Corrida', 'Esteira', 'Bicicleta ergométrica', 'Caminhada'].map((n) => [n, n]), f.cx)}<div><label for="fb-km">Distância de cada cardio (km)</label><input id="fb-km" type="number" min="0.5" step="0.5" inputmode="decimal" data-f="fb" data-k="km" value="${f.km}"></div></div>
-${D.map(
-  (d, i) =>
-    `<div class="li"><span><b>Dia ${dayLetter(d, i)}</b> · ${esc(dayTitle(d))}<br><small>${d.items[0] && isC(d.items[0]) ? f.km + ' km' : d.items.length + ' exercícios'}</small></span><b class="num" style="white-space:nowrap">~${dayEst(d)} min</b></div>`
-).join('')}
-${tips.map((t) => `<p class="tip">${t}</p>`).join('')}
-<button class="pri big" data-act="genFb" style="margin-top:12px">${S.plan.length ? 'Montar e substituir o plano' : 'Montar minha rotina'}</button>
-<p class="sub sm">${S.plan.length ? 'Substitui o plano atual. Sua evolução e seus recordes continuam. ' : ''}Depois, troque exercícios e metas de cada dia na aba Treino.</p></div>`;
+<h3>Montar minha própria estratégia</h3>
+<p class="sub sm">Crie os dias do jeito que quiser: dê um nome a cada dia, escolha os exercícios (de musculação ou cardio, com meta em km) e mude a ordem. Nada é montado por você.</p>
+<div class="row"><button class="${arm === 'ownNew' ? 'danger' : 'pri'}" data-act="ownNew">${arm === 'ownNew' ? 'Toque de novo para apagar o plano atual' : 'Começar do zero'}</button>${S.plan.length ? '<button data-act="ownAdd">Adicionar um dia ao plano atual</button>' : ''}</div></div>`;
 }
 // Antiga página Início: objetivo e rotina, frequência por músculo (recolhida), estratégia e prévia.
 function vPl() {
@@ -2608,7 +2571,7 @@ ${MG.map(
     )}</select></div>`
 ).join('')}
 ${manual ? '<button class="sm" data-act="resetFreq" style="margin-top:8px">Voltar ao automático</button>' : ''}</details></div>
-${fbCard()}
+${ownCard()}
 <div class="card">
 <h3>Estratégia da semana</h3>
 <p class="sub sm">Opções para ${w.days} dias, avaliadas pela frequência de cada músculo, pelo tempo e pelo objetivo.</p>
@@ -2820,7 +2783,8 @@ function route() {
   h = OLD[h] || h;
   const nt = V_OK.includes(h) ? h : 'hoje';
   if (nt !== tab) {
-    ed = -1;
+    ed = edGo;
+    edGo = -1;
     arm = '';
     evoArm = false;
   }
@@ -2851,6 +2815,15 @@ const reAward = (x, g) => {
   S.last[x.n] = { r: g.r, w: g.w };
 };
 
+// Busca de exercício: filtra a lista enquanto digita, sem redesenhar a tela (o campo não perde o foco).
+document.addEventListener('input', (e) => {
+  const t = e.target;
+  if (t.dataset && t.dataset.f === 'exq') {
+    const box = $('#exl' + t.dataset.d);
+    if (box) box.innerHTML = exList(t.value, +t.dataset.d);
+  }
+});
+
 // EVENTOS DE MUDANÇA: disparam quando um campo ou lista muda.
 // Cada campo do HTML traz `data-f` dizendo o que ele altera (ex.: data-f="pr" = campo do perfil).
 document.addEventListener('change', (e) => {
@@ -2864,12 +2837,6 @@ document.addEventListener('change', (e) => {
     // Escolhas de Ajustar plano. Mudar o objetivo do treino também muda o da dieta.
     S.wp[k] = ['days', 'time'].includes(k) ? +t.value : t.value;
     if (k === 'goal') alignGoal();
-  } else if (f === 'fb') {
-    // Escolhas da rotina própria (corpo todo + cardio).
-    S.fb = S.fb || {};
-    S.fb[k] = ['fd', 'cd'].includes(k) ? +t.value : k === 'plus' ? t.value === '1' : k === 'km' ? Math.max(0.5, +t.value || 5) : t.value;
-    const m = fbs();
-    if (m.fd + m.cd > 7) S.fb.cd = 7 - m.fd;
   } else if (f === 'wf') {
     // Frequência de um músculo escolhida manualmente ("auto" volta ao padrão).
     if (t.value === 'auto') delete S.wp.freqs[k];
@@ -2894,11 +2861,11 @@ document.addEventListener('change', (e) => {
     reAward(x, g);
   } else if (f === 'gm') S.plan[d].items[i].gm = t.value;
   else if (f === 'exg') {
-    // Filtro de músculo do "Adicionar exercício": troca a lista e devolve o foco ao campo de busca.
+    // Filtro de músculo da lista de exercícios: refaz só a lista, mantendo o que foi digitado na busca.
     exG = t.value;
-    render();
-    const inp = ed >= 0 && $('#nx' + ed);
-    if (inp) inp.focus();
+    const box = $('#exl' + d),
+      q = $('#nx' + d);
+    if (box) box.innerHTML = exList(q ? q.value : '', d);
     return;
   }
   else if (f === 'aguaM') S.profile.aguaM = +t.value || 0;
@@ -3025,11 +2992,23 @@ document.addEventListener('click', (e) => {
     if (tab !== 'hoje') return (location.hash = 'hoje');
   }
   // ----- Plano e edição de treino -----
-  else if (a === 'genFb') {
-    S.plan = fbPlan();
-    S.fb = Object.assign(fbs(), { on: true });
-    S.cur = 0;
-    S.st = null;
+  else if (a === 'ownNew') {
+    // Plano em branco. Se já existe um plano, pede um segundo toque antes de apagar.
+    if (S.plan.length && arm !== 'ownNew') arm = 'ownNew';
+    else {
+      arm = '';
+      S.plan = [{ name: 'Dia A · Novo', items: [] }];
+      S.own = true;
+      S.cur = 0;
+      S.st = null;
+      edGo = 0;
+      save();
+      return (location.hash = 'treino');
+    }
+  } else if (a === 'ownAdd') {
+    S.plan.push({ name: 'Dia ' + 'ABCDEFGH'[S.plan.length % 8] + ' · Novo', items: [] });
+    S.own = true;
+    edGo = S.plan.length - 1;
     save();
     return (location.hash = 'treino');
   } else if (a === 'resetFreq') {
@@ -3056,6 +3035,20 @@ document.addEventListener('click', (e) => {
     else if (S.cur === k) S.cur = d;
     if (ed === d) ed = k;
     save();
+  } else if (a === 'cpDay') {
+    // Copia o dia logo abaixo dele (sem as séries marcadas) e renumera "Dia A, B, C...".
+    const c = JSON.parse(JSON.stringify(S.plan[d]));
+    c.name += ' (cópia)';
+    c.items.forEach((x) => {
+      x.log = [];
+      x.done = false;
+    });
+    S.plan.splice(d + 1, 0, c);
+    S.plan.forEach((x, n) => (x.name = x.name.replace(/^Dia [A-H] · /, 'Dia ' + 'ABCDEFGH'[n % 8] + ' · ')));
+    if (S.cur > d) S.cur++;
+    ed = d + 1;
+    save();
+    note('Dia copiado. Ajuste o novo dia como quiser.');
   } else if (a === 'delDay') {
     if (arm !== armKey) arm = armKey;
     else {
@@ -3067,6 +3060,9 @@ document.addEventListener('click', (e) => {
     }
   } else if (a === 'delEx') {
     S.plan[d].items.splice(i, 1);
+    save();
+  } else if (a === 'pickEx') {
+    S.plan[d].items.push(newEx(v));
     save();
   } else if (a === 'addEx') {
     const inp = $('#nx' + d),
@@ -3236,8 +3232,8 @@ armRem();
 setSync('Salvo só neste aparelho');
 // Instalação como app (PWA): guarda os arquivos para abrir mais rápido e sem internet.
 // Só funciona em endereço http(s), não abrindo o arquivo direto do computador.
-// (Versão artefato do claude.ai: sem service worker; os dados sincronizam com a sua conta.)
-
+// Instalação como app (PWA): guarda os arquivos para abrir mais rápido e sem internet.
+// Só funciona em endereço http(s), não abrindo o arquivo direto do computador.
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol))
   addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 
@@ -3288,4 +3284,3 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol))
     setSync('Salvo só neste aparelho');
   }
 })();
-

@@ -51,7 +51,8 @@ Os dados da versão 1 continuam valendo: a chave de armazenamento é a mesma, os
 - Ao concluir uma série, o **descanso** começa sozinho (com +15 s e pular) e o celular vibra no fim. Bater a melhor força estimada do exercício mostra **Recorde** na hora.
 - **Finalizar treino** mostra o resumo (séries, duração, volume, recordes), guarda no histórico, limpa as marcações do dia e avança para o próximo dia do plano.
 - **Editar** (botão "•••"): renomear, reordenar (▲▼), mudar séries, repetições e descanso, trocar o grupo de exercícios criados, adicionar e remover.
-- **Base de 141 exercícios** para montar o próprio treino (academia, casa e ar livre), cada um com "Como fazer". Ao adicionar, filtre por músculo (bíceps, glúteos, cardio…) e busque pelo nome; a lista mostra o músculo e o local de cada exercício. Remover um dia ou apagar o plano pede um segundo toque.
+- **Base de 143 exercícios** para montar o próprio treino (academia, casa e ar livre), cada um com "Como fazer". Ao editar um dia, filtre por músculo (bíceps, glúteos, cardio…) e busque pelo nome; a lista agrupa por músculo e mostra o local de cada exercício. Exercícios que você criou aparecem em "Seus exercícios".
+- **Montar minha própria estratégia** (em Ajustar plano): comece do zero ou adicione dias ao plano atual, e use "Copiar este dia" para repetir um treino. Remover um dia ou apagar o plano pede um segundo toque.
 - **Treinos recentes** com data, séries, duração e recordes.
 
 ### Ajustar plano
