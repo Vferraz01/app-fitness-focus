@@ -41,7 +41,7 @@ Os dados da versão 1 continuam valendo: a chave de armazenamento é a mesma, os
 
 ### Hoje
 - **Treino do dia** com um botão: "Começar", "Continuar" (se já houver séries feitas) ou o resumo, se o treino de hoje já foi finalizado.
-- **Semana** de segunda a domingo, com os dias treinados marcados.
+- **Semana** de domingo a sábado, com os dias treinados marcados.
 - **Anéis** de calorias, proteína e água. Tocar no anel de água registra 250 ml.
 - **Próximo passo**: quanto falta de proteína (e qual refeição do cardápio cobre) e o ritmo da água ("450 ml atrás do ritmo · 2 copos resolvem").
 
@@ -50,7 +50,8 @@ Os dados da versão 1 continuam valendo: a chave de armazenamento é a mesma, os
 - **Modo treino** (tela cheia): um exercício por vez, meta, descanso, "Última vez", "Como fazer", e uma linha por série com botões ± grandes para repetições e carga. Os valores vêm pré-preenchidos (série anterior ou última sessão).
 - Ao concluir uma série, o **descanso** começa sozinho (com +15 s e pular) e o celular vibra no fim. Bater a melhor força estimada do exercício mostra **Recorde** na hora.
 - **Finalizar treino** mostra o resumo (séries, duração, volume, recordes), guarda no histórico, limpa as marcações do dia e avança para o próximo dia do plano.
-- **Editar** (botão "•••"): renomear, reordenar (▲▼), mudar séries, repetições e descanso, trocar o grupo de exercícios criados, adicionar e remover. Remover um dia ou apagar o plano pede um segundo toque.
+- **Editar** (botão "•••"): renomear, reordenar (▲▼), mudar séries, repetições e descanso, trocar o grupo de exercícios criados, adicionar e remover.
+- **Base de 141 exercícios** para montar o próprio treino (academia, casa e ar livre), cada um com "Como fazer". Ao adicionar, filtre por músculo (bíceps, glúteos, cardio…) e busque pelo nome; a lista mostra o músculo e o local de cada exercício. Remover um dia ou apagar o plano pede um segundo toque.
 - **Treinos recentes** com data, séries, duração e recordes.
 
 ### Ajustar plano

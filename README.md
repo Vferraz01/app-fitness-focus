@@ -26,6 +26,7 @@ Feito com HTML, CSS e JavaScript puros, sem instalação nem build. Funciona no 
 - **Modo treino**: repetições e carga com botões ±, "Última vez", descanso com +15 s e vibração no fim, aviso de recorde e resumo ao finalizar.
 - **Rotina própria (corpo todo + cardio)**: dias de musculação de corpo todo com variações A, B e C e dias só de cardio com meta em km, montados em Ajustar plano.
 - **Músculos detalhados**: quadríceps, posterior de coxa, glúteos, panturrilha, ombros, bíceps, tríceps, antebraço, costas, peito e abdômen, cada um com frequência de 1× a 4× por semana e nível próprio no Progresso.
+- **141 exercícios** para montar o próprio treino, com filtro por músculo e "Como fazer" em cada um.
 - **Plano sob medida**: séries semanais por músculo calculadas pelo objetivo e pela experiência, distribuídas nos dias e no tempo disponíveis.
 - **Nutrição**: metas de calorias e macros pelo perfil, cardápio automático, registro de alimentos e controle de água com lembretes.
 - **Progresso**: volume semanal por grupo comparado com a faixa ideal, recordes de força (1RM estimado) e mapa muscular por nível.

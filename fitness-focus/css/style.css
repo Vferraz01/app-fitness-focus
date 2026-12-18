@@ -1212,3 +1212,18 @@ nav a[aria-current="page"] {
     transition: all 0.35s ease;
   }
 }
+
+/* "Adicionar exercício" na edição do dia: filtro por músculo, busca e botão. */
+.addx {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.addx .gsel {
+  grid-column: 1 / -1;
+  max-width: none;
+  width: 100%;
+}
+.addx input {
+  min-width: 0;
+}

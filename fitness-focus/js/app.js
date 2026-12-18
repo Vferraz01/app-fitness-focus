@@ -239,6 +239,75 @@ const EX = [
   ['Burpee', 'cardio', 'b'],
   ['Polichinelo', 'cardio', 'o'],
   ['Caminhada', 'cardio', 'b'],
+  // Variações adicionadas para montar o próprio treino (ficam no fim de cada grupo,
+  // então o gerador automático continua escolhendo os mesmos exercícios de antes).
+  ['Supino reto com halteres', 'peito', 'a'],
+  ['Supino inclinado com halteres', 'peito', 'a'],
+  ['Supino declinado', 'peito', 'a'],
+  ['Supino na máquina', 'peito', 'a'],
+  ['Crucifixo inclinado', 'peito', 'a'],
+  ['Crossover', 'peito', 'a'],
+  ['Peck deck (voador)', 'peito', 'a'],
+  ['Pullover com halter', 'peito', 'a'],
+  ['Flexão com pegada aberta', 'peito', 'o'],
+  ['Flexão com joelhos apoiados', 'peito', 'o'],
+  ['Puxada com triângulo', 'costas', 'a'],
+  ['Puxada supinada', 'costas', 'a'],
+  ['Pulldown com braços estendidos', 'costas', 'a'],
+  ['Remada unilateral com halter (serrote)', 'costas', 'a'],
+  ['Remada cavalinho', 'costas', 'a'],
+  ['Remada na máquina', 'costas', 'a'],
+  ['Remada com mochila', 'costas', 'o'],
+  ['Barra fixa com pegada neutra', 'costas', 'o'],
+  ['Encolhimento com halteres', 'costas', 'a'],
+  ['Hiperextensão lombar', 'costas', 'a'],
+  ['Agachamento hack', 'pernas', 'a'],
+  ['Agachamento no smith', 'pernas', 'a'],
+  ['Agachamento goblet', 'pernas', 'b'],
+  ['Passada com halteres', 'pernas', 'a'],
+  ['Subida no banco', 'pernas', 'o'],
+  ['Agachamento isométrico na parede', 'pernas', 'o'],
+  ['Cadeira adutora', 'pernas', 'a'],
+  ['Levantamento terra', 'pernas', 'a'],
+  ['Levantamento terra romeno com halteres', 'pernas', 'a'],
+  ['Good morning', 'pernas', 'a'],
+  ['Flexão nórdica', 'pernas', 'o'],
+  ['Glúteo na máquina', 'pernas', 'a'],
+  ['Abdução com elástico', 'pernas', 'o'],
+  ['Desenvolvimento militar com barra', 'ombros', 'a'],
+  ['Desenvolvimento na máquina', 'ombros', 'a'],
+  ['Elevação lateral na polia', 'ombros', 'a'],
+  ['Crucifixo invertido na máquina', 'ombros', 'a'],
+  ['Remada alta', 'ombros', 'a'],
+  ['Elevação frontal com anilha', 'ombros', 'a'],
+  ['Desenvolvimento com mochila', 'ombros', 'o'],
+  ['Rosca direta com barra W', 'braços', 'a'],
+  ['Rosca na polia', 'braços', 'a'],
+  ['Rosca martelo na corda', 'braços', 'a'],
+  ['Rosca inclinada com halteres', 'braços', 'a'],
+  ['Rosca 21', 'braços', 'a'],
+  ['Tríceps unilateral na polia', 'braços', 'a'],
+  ['Tríceps testa com halteres', 'braços', 'a'],
+  ['Extensão de tríceps acima da cabeça', 'braços', 'a'],
+  ['Supino fechado', 'braços', 'a'],
+  ['Mergulho nas paralelas', 'braços', 'b'],
+  ['Suspensão na barra', 'braços', 'b'],
+  ['Abdominal supra', 'core', 'o'],
+  ['Abdominal infra', 'core', 'o'],
+  ['Abdominal bicicleta', 'core', 'o'],
+  ['Prancha lateral', 'core', 'b'],
+  ['Elevação de joelhos na barra', 'core', 'a'],
+  ['Abdominal na polia', 'core', 'a'],
+  ['Roda abdominal', 'core', 'b'],
+  ['Russian twist', 'core', 'b'],
+  ['Dead bug', 'core', 'o'],
+  ['Escalador', 'core', 'o'],
+  ['Elíptico', 'cardio', 'a'],
+  ['Remo ergométrico', 'cardio', 'a'],
+  ['Escada (simulador)', 'cardio', 'a'],
+  ['Ciclismo', 'cardio', 'o'],
+  ['Natação', 'cardio', 'o'],
+  ['HIIT na bicicleta', 'cardio', 'a'],
 ];
 // Alimentos: [nome, kcal, proteína, carboidrato, gordura], sempre por 100 g.
 // A ORDEM importa: a lista de seleção da Dieta usa a posição do alimento (não adicione no meio).
@@ -546,6 +615,140 @@ const DESC = {
     'Pegada com as palmas para baixo, cotovelos junto ao corpo; flexione os braços levando a barra aos ombros. Trabalha antebraço e parte do bíceps.',
   'Caminhada do fazendeiro':
     'Segure um halter pesado em cada mão, ao lado do corpo, e caminhe com postura ereta e ombros para trás. Fortalece a pegada e o antebraço.',
+  'Supino reto com halteres':
+    'Deitado no banco, desça os halteres ao lado do peito com os cotovelos a cerca de 45° do tronco e empurre até estender os braços.',
+  'Supino inclinado com halteres':
+    'Banco inclinado a 30–45°; desça os halteres até a linha do peito e empurre para cima, aproximando-os no topo.',
+  'Supino declinado':
+    'Banco com a cabeça mais baixa que o quadril; desça a barra até a parte de baixo do peito e empurre. Enfatiza a porção inferior do peitoral.',
+  'Supino na máquina':
+    'Ajuste o banco para as pegadas ficarem na altura do meio do peito; empurre até estender os braços e volte devagar.',
+  'Crucifixo inclinado':
+    'No banco inclinado, abra os halteres em arco com os cotovelos levemente flexionados até alongar o peito e feche sobre o rosto.',
+  'Crossover':
+    'Entre as polias altas, com um pé à frente, traga as mãos em arco para baixo e para a frente até se encontrarem; volte controlando.',
+  'Peck deck (voador)':
+    'Sentado com as costas apoiadas, feche os braços à frente do peito contraindo o peitoral e abra devagar até sentir o alongamento.',
+  'Pullover com halter':
+    'Deitado no banco, segure um halter acima do peito com os braços quase estendidos e leve-o para trás da cabeça; volte com o peito.',
+  'Flexão com pegada aberta':
+    'Mãos mais afastadas que a largura dos ombros e corpo alinhado; desça o peito perto do chão e empurre. Trabalha mais o peitoral.',
+  'Flexão com joelhos apoiados':
+    'Mesma flexão de braço, com os joelhos no chão; mantenha quadril e tronco alinhados. Boa para começar.',
+  'Puxada com triângulo':
+    'Pegada neutra e fechada no triângulo; puxe até a parte de cima do peito levando os cotovelos junto ao corpo.',
+  'Puxada supinada':
+    'Palmas voltadas para você, mãos na largura dos ombros; puxe a barra até o peito sem balançar o tronco.',
+  'Pulldown com braços estendidos':
+    'Em pé diante da polia alta, braços quase retos; leve a barra até as coxas usando as costas e volte devagar.',
+  'Remada unilateral com halter (serrote)':
+    'Joelho e mão apoiados no banco, coluna neutra; puxe o halter em direção ao quadril e desça alongando as costas.',
+  'Remada cavalinho':
+    'Tronco inclinado sobre a barra T; puxe as pegadas até o abdômen juntando as escápulas, sem arredondar a lombar.',
+  'Remada na máquina':
+    'Peito apoiado no encosto; puxe as pegadas até os cotovelos passarem do tronco e volte estendendo os braços.',
+  'Remada com mochila':
+    'Tronco inclinado à frente, coluna neutra; puxe a mochila com carga em direção ao abdômen e desça com controle.',
+  'Barra fixa com pegada neutra':
+    'Palmas voltadas uma para a outra; puxe o corpo até o queixo passar da barra e desça devagar.',
+  'Encolhimento com halteres':
+    'Em pé com os halteres ao lado do corpo, eleve os ombros em direção às orelhas, segure 1 s e desça. Foco no trapézio.',
+  'Hiperextensão lombar':
+    'No banco romano, quadril apoiado, desça o tronco com a coluna neutra e suba até alinhar com as pernas, sem passar da linha.',
+  'Agachamento hack':
+    'Costas apoiadas na máquina e pés na plataforma; desça até as coxas ficarem paralelas e empurre sem travar os joelhos.',
+  'Agachamento no smith':
+    'Barra guiada nas costas, pés levemente à frente; desça até as coxas ficarem paralelas ao chão e suba empurrando o chão.',
+  'Agachamento goblet':
+    'Segure um halter ou kettlebell junto ao peito; agache com o tronco ereto e os cotovelos por dentro dos joelhos.',
+  'Passada com halteres':
+    'Com um halter em cada mão, dê passos longos à frente descendo até os dois joelhos formarem cerca de 90°, alternando as pernas.',
+  'Subida no banco':
+    'Apoie um pé inteiro no banco ou degrau e suba empurrando com essa perna; desça devagar e troque de lado.',
+  'Agachamento isométrico na parede':
+    'Costas na parede e joelhos a 90°, como sentado numa cadeira; mantenha a posição pelo tempo da série.',
+  'Cadeira adutora':
+    'Sentado na máquina, feche as pernas contra a resistência e abra devagar. Trabalha a parte interna da coxa.',
+  'Levantamento terra':
+    'Barra rente às canelas, coluna neutra; levante empurrando o chão e estendendo quadril e joelhos juntos, e desça pelo mesmo caminho.',
+  'Levantamento terra romeno com halteres':
+    'Joelhos levemente flexionados, desça os halteres rente às pernas levando o quadril para trás e suba contraindo glúteos e posteriores.',
+  'Good morning':
+    'Barra nas costas e joelhos levemente flexionados; incline o tronco à frente levando o quadril para trás e volte. Carga leve.',
+  'Flexão nórdica':
+    'Ajoelhado com os calcanhares presos, desça o tronco à frente o mais devagar possível usando os posteriores; amorteça com as mãos.',
+  'Glúteo na máquina':
+    'Apoiado na máquina, empurre a plataforma para trás estendendo o quadril e contraindo o glúteo; volte sem arquear a lombar.',
+  'Abdução com elástico':
+    'Elástico acima dos joelhos; em pé semiagachado ou deitado de lado, afaste as pernas contra o elástico e volte devagar.',
+  'Desenvolvimento militar com barra':
+    'Em pé, barra na frente dos ombros; empurre acima da cabeça sem arquear a lombar e desça até a altura do queixo.',
+  'Desenvolvimento na máquina':
+    'Sentado com as costas apoiadas, empurre as pegadas da altura dos ombros até estender os braços e volte devagar.',
+  'Elevação lateral na polia':
+    'De lado para a polia baixa, eleve o cabo para o lado até a altura do ombro com o cotovelo levemente flexionado.',
+  'Crucifixo invertido na máquina':
+    'De frente para o encosto do voador, abra os braços para trás na altura dos ombros. Foco na parte de trás do ombro.',
+  'Remada alta':
+    'Pegada um pouco mais aberta que os ombros; puxe a barra rente ao corpo até a altura do peito, cotovelos acima das mãos.',
+  'Elevação frontal com anilha':
+    'Segure a anilha pelas laterais e eleve à frente até a altura dos olhos, sem balançar o tronco; desça devagar.',
+  'Desenvolvimento com mochila':
+    'Segure a mochila com carga na altura dos ombros e empurre acima da cabeça, mantendo o abdômen firme.',
+  'Rosca direta com barra W':
+    'Pegada nas curvas da barra W, cotovelos junto ao corpo; flexione os braços sem balançar e desça devagar. Alivia os punhos.',
+  'Rosca na polia':
+    'De frente para a polia baixa, cotovelos fixos ao lado do corpo; flexione levando a barra aos ombros e volte controlando.',
+  'Rosca martelo na corda':
+    'Na polia baixa com a corda, palmas voltadas uma para a outra; flexione os cotovelos levando as mãos aos ombros.',
+  'Rosca inclinada com halteres':
+    'Sentado no banco inclinado, braços pendurados atrás do tronco; flexione os cotovelos sem movê-los para a frente.',
+  'Rosca 21':
+    '7 repetições da metade de baixo, 7 da metade de cima e 7 completas, sem pausa. Use carga menor que a da rosca direta.',
+  'Tríceps unilateral na polia':
+    'Com uma mão na polia alta, cotovelo fixo ao lado do corpo, estenda o braço até o fim e volte devagar.',
+  'Tríceps testa com halteres':
+    'Deitado, halteres acima do peito com as palmas frente a frente; flexione os cotovelos levando os halteres ao lado da cabeça e estenda.',
+  'Extensão de tríceps acima da cabeça':
+    'Sentado, segure um halter com as duas mãos atrás da cabeça e estenda os braços para cima, mantendo os cotovelos apontados para a frente.',
+  'Supino fechado':
+    'Mãos na largura dos ombros, cotovelos junto ao corpo; desça a barra até a parte de baixo do peito e empurre. Foco no tríceps.',
+  'Mergulho nas paralelas':
+    'Nas barras paralelas, tronco ereto; flexione os cotovelos até cerca de 90° e empurre de volta. Tronco à frente puxa mais o peito.',
+  'Suspensão na barra':
+    'Pendure-se na barra fixa com os braços estendidos e segure pelo tempo da série. Fortalece a pegada e o antebraço.',
+  'Abdominal supra':
+    'Deitado com os joelhos dobrados, tire os ombros do chão contraindo o abdômen, sem puxar o pescoço, e desça devagar.',
+  'Abdominal infra':
+    'Deitado, pernas dobradas no ar; leve os joelhos em direção ao peito tirando o quadril do chão e desça com controle.',
+  'Abdominal bicicleta':
+    'Deitado, leve o cotovelo em direção ao joelho oposto enquanto estende a outra perna, alternando os lados em ritmo controlado.',
+  'Prancha lateral':
+    'Apoiado em um antebraço e na lateral do pé, corpo reto da cabeça aos pés; mantenha o quadril elevado. Troque de lado.',
+  'Elevação de joelhos na barra':
+    'Pendurado na barra, leve os joelhos em direção ao peito sem balançar e desça devagar.',
+  'Abdominal na polia':
+    'Ajoelhado de frente para a polia alta, segurando a corda junto à cabeça; flexione o tronco contraindo o abdômen.',
+  'Roda abdominal':
+    'Ajoelhado, role a roda à frente mantendo o abdômen firme e a lombar sem arquear; volte puxando com o abdômen.',
+  'Russian twist':
+    'Sentado com o tronco inclinado para trás e os pés apoiados ou no ar, gire o tronco de um lado para o outro. Pode segurar um peso.',
+  'Dead bug':
+    'Deitado com braços e joelhos para cima, estenda o braço e a perna opostos mantendo a lombar no chão; alterne os lados.',
+  'Escalador':
+    'Em posição de prancha alta, leve os joelhos alternadamente em direção ao peito em ritmo rápido, sem levantar o quadril.',
+  'Elíptico':
+    'Postura ereta, movimente braços e pernas em ritmo constante; ajuste a resistência para um esforço moderado.',
+  'Remo ergométrico':
+    'Empurre com as pernas, depois incline o tronco levemente e puxe a pegada até o abdômen; volte na ordem inversa.',
+  'Escada (simulador)':
+    'Suba em ritmo constante, tronco ereto, sem apoiar o peso nos corrimãos.',
+  'Ciclismo':
+    'Ajuste o selim na altura do quadril; pedale em cadência constante e use as marchas para manter o esforço.',
+  'Natação':
+    'Nade em ritmo confortável e constante, alternando estilos se quiser; respire de forma regular.',
+  'HIIT na bicicleta':
+    'Alterne tiros de 20–30 s em alta intensidade com 1–2 min leves, por 10–20 min no total.',
 };
 // Um exercício está concluído quando TODAS as séries estão marcadas.
 const exDone = (x) => {
@@ -1302,15 +1505,15 @@ const FM = (n) => {
   if (g === 'pernas')
     return /Panturrilha/.test(n)
       ? 'panturrilha'
-      : /pélvica|Hip thrust|abdutora|Coice no cabo|sumô|Ponte/.test(n)
+      : /pélvica|Hip thrust|abdutora|Coice no cabo|sumô|Ponte|Glúteo|Abdução/.test(n)
         ? 'gluteos'
-        : /flexora|Stiff/.test(n)
+        : /flexora|Stiff|terra|Good morning|nórdica/.test(n)
           ? 'posterior'
           : 'quadriceps';
   if (g === 'braços')
-    return /Tríceps|Mergulho|diamante/.test(n)
+    return /Tríceps|tríceps|Mergulho|diamante|Supino fechado/.test(n)
       ? 'triceps'
-      : /punho|Rosca inversa|fazendeiro/.test(n)
+      : /punho|Rosca inversa|fazendeiro|Suspensão/.test(n)
         ? 'antebraco'
         : 'biceps';
   return g;
@@ -1331,12 +1534,15 @@ const MN = {
 };
 // Exercícios feitos com o peso do corpo: que fração do peso do usuário conta como carga (ex.: flexão ≈ 64%).
 const BWF = [
-  [/Flexão diamante|Flexão de braço/, 0.64],
+  [/Flexão diamante|Flexão de braço|Flexão com pegada aberta/, 0.64],
+  [/Flexão com joelhos/, 0.49],
+  [/Flexão nórdica/, 0.6],
   [/Flexão inclinada/, 0.5],
   [/Flexão declinada/, 0.75],
   [/Flexão pike/, 0.6],
   [/Barra fixa/, 1],
   [/Remada australiana/, 0.6],
+  [/Mergulho nas paralelas/, 0.9],
   [/Mergulho/, 0.6],
   [/peso do corpo/, 0.7],
   [/Afundo/, 0.6],
@@ -1344,7 +1550,11 @@ const BWF = [
   [/no solo|Superman|Ponte de glúteos/, 0.5],
   [/degrau/, 0.8],
   [/salto/, 0.7],
-  [/Prancha|Abdominal canivete|Elevação de pernas/, 0.4],
+  [/Prancha|Abdominal canivete|Elevação de pernas|Elevação de joelhos/, 0.4],
+  [/Subida no banco/, 0.65],
+  [/isométrico/, 0.7],
+  [/Hiperextensão/, 0.5],
+  [/Abdominal (supra|infra|bicicleta)|Dead bug|Escalador|Roda abdominal|Russian twist/, 0.3],
 ];
 // Fração do peso corporal usada como carga num exercício (undefined se o exercício não usa o corpo).
 const bwFrac = (x) => (BWF.find((b) => b[0].test(x.n)) || [])[1];
@@ -1496,7 +1706,7 @@ const gmOf = (x) => {
 // É cardio? (cardio não dá pontos)
 const isC = (x) => gmOf(x) === 'cardio';
 // O cardio usa distância em km? (pular corda, burpee etc. não usam)
-const isDist = (x) => isC(x) && !/corda|burpee|polichinelo|hiit|salto/i.test(x.n);
+const isDist = (x) => isC(x) && !/corda|burpee|polichinelo|hiit|salto|escada/i.test(x.n);
 // Cria um exercício novo digitado pelo usuário, com valores iniciais adequados (cardio: 1 série de 20 min).
 const newEx = (v) => {
   const gm = GRP[v] ? undefined : guess(v),
@@ -1584,10 +1794,10 @@ const curDay = () => (S.plan.length ? Math.min(S.cur || 0, S.plan.length - 1) : 
 // Houve treino nesta data? (sessão finalizada ou séries pontuadas)
 const trainedOn = (dt) =>
   S.sess.some((s) => s.dt === dt) || Object.values(S.dd[dt] || {}).some((v) => v > 0);
-// Datas da semana atual, de segunda a domingo.
+// Datas da semana atual, de domingo a sábado.
 const weekDates = () => {
   const n = new Date(),
-    dow = (n.getDay() + 6) % 7;
+    dow = n.getDay();
   return Array.from({ length: 7 }, (_, i) => {
     const d = new Date(n);
     d.setDate(n.getDate() - dow + i);
@@ -1657,7 +1867,7 @@ ${dn ? `<div class="bar inv"><i style="width:${(dn / ts) * 100}%"></i></div><p c
     .map((dt, i) => {
       const on = trainedOn(dt),
         isT = dt === td;
-      return `<div><i class="${on ? 'on' : ''}${isT ? ' td' : ''}" aria-label="${dateBR(dt)}${on ? ', treinou' : ''}">${on ? ico(IC.check, 16) : ''}</i>${'STQQSSD'[i]}</div>`;
+      return `<div><i class="${on ? 'on' : ''}${isT ? ' td' : ''}" aria-label="${dateBR(dt)}${on ? ', treinou' : ''}">${on ? ico(IC.check, 16) : ''}</i>${'DSTQQSS'[i]}</div>`;
     })
     .join('')}</div>
 <p class="sub sm">${nT} de ${nP} treinos nesta semana${nT >= nP ? ' · semana completa' : ''}.</p></div>`;
@@ -1857,7 +2067,7 @@ function vT() {
 <h3>${g[0]} · ${S.plan.length || w.days} dias por semana</h3>
 <p class="sub sm">${S.fb && S.fb.on ? 'Rotina própria: corpo todo + cardio' : STR[w.strat] ? STR[w.strat].n : 'Montado por você'} · ${g[1]} séries de ${g[2]}, descanso de ${g[3]} s</p>
 <a class="btn" href="#plano">Ajustar plano</a></div>
-<datalist id="exl">${EX.map((e) => `<option value="${esc(e[0])}">`).join('')}</datalist>`;
+<datalist id="exl">${exList()}</datalist>`;
   if (!S.plan.length)
     return (
       h +
@@ -1891,6 +2101,21 @@ function vT() {
   return h;
 }
 // Gaveta de edição de um dia: nome, ordem, exercícios (meta, grupo, remover) e adicionar exercício.
+// ----- Lista de exercícios para "Adicionar exercício" -----
+// exG = músculo escolhido no filtro ('' = todos). A lista sugere os exercícios desse músculo,
+// cada um com o músculo e o local (academia ou casa/ar livre) ao lado do nome.
+let exG = '';
+const EXG_N = Object.fromEntries(GM_OPT.filter((o) => o[0]));
+const exMus = (e) => (e[1] === 'cardio' ? 'cardio' : FM(e[0]));
+const EX_LOC = { a: 'academia', o: 'casa ou ar livre', b: 'academia ou casa' };
+const EXG_OPT = () => [
+  ['', `Todos os músculos (${EX.length})`],
+  ...GM_OPT.filter((o) => o[0]).map(([k, n]) => [k, `${n} (${EX.filter((e) => exMus(e) === k).length})`]),
+];
+const exList = () =>
+  EX.filter((e) => !exG || exMus(e) === exG)
+    .map((e) => `<option value="${esc(e[0])}" label="${EXG_N[exMus(e)]} · ${EX_LOC[e[2]]}">`)
+    .join('');
 function edPanel(d, di) {
   return `<div class="edit">
 <div class="row-c"><input data-f="dn" data-d="${di}" value="${esc(d.name)}" aria-label="Nome do dia">
@@ -1905,7 +2130,7 @@ ${d.items
 <label>Descanso (s)<input type="number" min="0" step="5" data-f="ex" data-k="rest" data-d="${di}" data-i="${i}" value="${x.rest}"></label>${isC(x) && isDist(x) ? `<label>Distância (km)<input type="number" min="0" step="0.5" data-f="ex" data-k="km" data-d="${di}" data-i="${i}" value="${x.km || ''}"></label>` : ''}</div></div>`
   )
   .join('')}
-<div class="row-c"><input id="nx${di}" list="exl" placeholder="Adicionar exercício (escolha ou digite)"><button data-act="addEx" data-d="${di}">Adicionar</button></div>
+<div class="addx"><select class="gsel" data-f="exg" aria-label="Filtrar exercícios por músculo">${opts(EXG_OPT(), exG)}</select><input id="nx${di}" list="exl" placeholder="${exG ? 'Buscar em ' + EXG_N[exG].toLowerCase() : 'Buscar exercício ou digitar um novo'}"><button data-act="addEx" data-d="${di}">Adicionar</button></div>
 <div class="row"><button class="${arm === 'delDay' + di ? 'danger' : ''}" data-act="delDay" data-d="${di}">${arm === 'delDay' + di ? 'Toque de novo para remover o dia' : 'Remover este dia'}</button><button class="pri" data-act="edDay" data-d="${di}">Pronto</button></div></div>`;
 }
 
@@ -2668,6 +2893,14 @@ document.addEventListener('change', (e) => {
     g[k] = t.value === '' ? '' : Math.max(0, +t.value);
     reAward(x, g);
   } else if (f === 'gm') S.plan[d].items[i].gm = t.value;
+  else if (f === 'exg') {
+    // Filtro de músculo do "Adicionar exercício": troca a lista e devolve o foco ao campo de busca.
+    exG = t.value;
+    render();
+    const inp = ed >= 0 && $('#nx' + ed);
+    if (inp) inp.focus();
+    return;
+  }
   else if (f === 'aguaM') S.profile.aguaM = +t.value || 0;
   else if (f === 'rem') {
     S.rem.iv = +t.value;
